@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disecta · lector de artículos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>tailwind.config={corePlugins:{preflight:false}}</script>
+<style>
+/* VOICE: clínico, sereno, de lectura; el artículo manda, la interfaz se aparta.
+   IDEA: un artículo impreso subrayado con cuatro rotuladores fluorescentes.
+   PICTURE: el abstract subrayado por colores ocupa el primer plano del Nivel 1.
+   COLOUR and TYPE: papel blanco, tinta casi negra, azul cobalto de acento; Literata para leer, Inter Tight para la interfaz.
+   LAYOUT: barra superior; columna de filtro fija a la izquierda (arriba en móvil); pestañas por nivel con tarjetas. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f6f3,#111316);--paper:light-dark(#ffffff,#1a1d21);--ink:light-dark(#15171a,#eceae4);--mute:light-dark(#5d626b,#a3a7ae);
+--line:light-dark(#e3e3de,#2c3036);--acc:light-dark(#1d3fd1,#8ea5ff);--accbg:light-dark(#eaeefe,#1d2440);
+--y:light-dark(#ffe873,rgba(255,214,0,.30));--b:light-dark(#bfe0ff,rgba(80,160,255,.30));--g:light-dark(#c3f0cb,rgba(60,200,110,.28));--p:light-dark(#ffc8de,rgba(255,90,150,.30));
+--warn:light-dark(#fff4d6,#3a2f12);--warnink:light-dark(#7a5300,#ffd27a);--bad:light-dark(#fde7e7,#3d1c1c);--badink:light-dark(#9b1c1c,#ffb3b3)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter Tight",system-ui,sans-serif;overflow-x:clip}
+.read{font-family:Literata,Georgia,serif;font-size:17px;line-height:1.65}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}
+h2{font-size:22px;font-weight:700}h3{font-size:17px;font-weight:600}
+p{margin:0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,26px)}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:500 15px "Inter Tight",sans-serif;cursor:pointer}
+.btn:hover{border-color:var(--acc)}
+.btn:focus-visible,.tab:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0c1230)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+input,textarea,select{width:100%;font:16px "Inter Tight",sans-serif;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+textarea{resize:vertical}
+label.lb{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.mute{color:var(--mute)}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tab{flex:none;min-height:46px;padding:0 14px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);font:600 15px "Inter Tight",sans-serif;cursor:pointer}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.hl{box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:.08em .28em;border-radius:.35em}
+.hl-objetivo{background:var(--y)}.hl-pregunta{background:var(--b)}.hl-metodologia{background:var(--g)}.hl-resultados{background:var(--p)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--accbg);color:var(--acc);font-size:13px;font-weight:600;border:0;cursor:pointer}
+.alert{border-radius:12px;padding:12px 14px;background:var(--warn);color:var(--warnink);font-size:15px}
+.limits{border-radius:12px;padding:16px;background:var(--bad);color:var(--ink);border-left:0}
+.limits h3{color:var(--badink)}
+ul.clean{margin:0;padding-left:1.1em}ul.clean li{margin:.35em 0}
+.kv{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:0;border-top:1px solid var(--line)}
+.kv>div{padding:12px 8px;border-bottom:1px solid var(--line)}
+.kv>.k{font-weight:600;font-size:14px;color:var(--mute)}
+@media(max-width:600px){.kv{grid-template-columns:minmax(0,1fr)}.kv>.k{border-bottom:0;padding-bottom:0}}
+.score i{display:inline-block;width:18px;height:6px;border-radius:3px;background:var(--line);margin-right:3px}
+.score i.on{background:var(--acc)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--acc);background:var(--accbg)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal>.card{width:min(560px,100%);max-height:90vh;overflow:auto}
+.chat{border-top:1px dashed var(--line);margin-top:16px;padding-top:14px}
+.msg{padding:10px 12px;border-radius:10px;margin:8px 0;white-space:pre-wrap;font-size:15px}
+.msg.u{background:var(--accbg)}.msg.a{background:light-dark(#f3f3ef,#22262b)}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;width:40%;background:var(--acc);animation:slide 1.3s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){.bar>i{animation:none;width:100%}}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:960px){.layout{grid-template-columns:300px minmax(0,1fr)}.side{position:sticky;top:76px;align-self:start}}
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.logo{font:700 20px "Inter Tight",sans-serif;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.logo span.m{display:inline-flex;gap:3px}.logo span.m i{width:6px;height:20px;border-radius:2px;display:block}
+.sec{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.sec:last-child{border-bottom:0}
+.num{width:28px;height:28px;border-radius:8px;background:var(--accbg);color:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.jv{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.jv.si{background:light-dark(#dcf5e3,#173a24);color:light-dark(#11612e,#9be3b2)}
+.jv.no{background:light-dark(#fde2e2,#432020);color:light-dark(#9b1c1c,#ffb3b3)}
+.jv.dud{background:light-dark(#fff0c7,#3d3213);color:light-dark(#7a5300,#ffd27a)}
+.jv.na{background:light-dark(#ececea,#2a2d32);color:var(--mute)}
+.ck{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.tool{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:14px}
+.verdict{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:12px}
+.verdict.v0{background:light-dark(#dcf5e3,#173a24)}.verdict.v1{background:light-dark(#fff0c7,#3d3213)}.verdict.v2{background:light-dark(#fde2e2,#432020)}.verdict.v3{background:light-dark(#ececea,#2a2d32)}
+details.crit summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:14px;min-height:32px;display:flex;align-items:center}
+code{overflow-wrap:anywhere;font-size:14px;background:light-dark(#f1f1ec,#22262b);padding:2px 6px;border-radius:6px}
+.eq{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:light-dark(#f4f6ff,#1b2036);padding:10px 12px;border-radius:10px;overflow-x:auto;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<noscript>Esta herramienta necesita JavaScript.</noscript>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+{
+const {useState,useEffect,useRef,useMemo}=React;
+
+/* ---------- Iconos (trazados estilo Lucide) ---------- */
+const IC={
+upload:["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4","m17 8-5-5-5 5","M12 3v12"],
+copy:["M11 9h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z","M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"],
+check:["M20 6 9 17l-5-5"],
+sliders:["M21 4h-7","M10 4H3","M21 12h-9","M8 12H3","M21 20h-5","M12 20H3","M14 2v4","M8 10v4","M16 18v4"],
+sun:["M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z","M12 2v2","M12 20v2","m4.93 4.93 1.41 1.41","m17.66 17.66 1.41 1.41","M2 12h2","M20 12h2","m6.34 17.66-1.41 1.41","m19.07 4.93-1.41 1.41"],
+moon:["M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"],
+spark:["M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"],
+msg:["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+download:["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4","m7 10 5 5 5-5","M12 15V3"],
+book:["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"],
+x:["M18 6 6 18","m6 6 12 12"],
+alert:["M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z","M12 9v4","M12 17h.01"],
+bookmark:["m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"],
+trash:["M3 6h18","M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6","M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
+send:["m22 2-7 20-4-9-9-4Z","M22 2 11 13"],
+flask:["M9 3h6","M10 3v6.5L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9.5V3"],
+file:["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z","M14 2v6h6"]
+};
+const Icon=({n,s=18})=>(<svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{(IC[n]||[]).map((d,i)=><path key={i} d={d}/>)}</svg>);
+
+/* ---------- Utilidades ---------- */
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const HAS_CLAUDE=!!(window.claude&&window.claude.use);
+const cap=name=>{try{return window.claude&&window.claude.use?window.claude.use(name):Promise.resolve(null)}catch(e){return Promise.resolve(null)}};
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){try{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(_){return false}}}
+const arr=x=>Array.isArray(x)?x:(x?[x]:[]);
+const LABEL={objetivo:"Objetivo del estudio",pregunta:"Pregunta de investigación",metodologia:"Metodología",resultados:"Resultados principales"};
+const ORDER=["objetivo","pregunta","metodologia","resultados"];
+
+/* ---------- Base de conocimiento: manual de lectura crítica por diseño ---------- */
+const sp=s=>s.split(";").map(x=>x.trim()).filter(Boolean);
+const C15=sp("Pregunta PICO/PECO o equivalente;Adecuación del diseño a la pregunta;Protocolo, registro, hipótesis, desenlace primario y plan estadístico;Población, selección y representatividad;Tamaño muestral, potencia, eventos y precisión;Pertinencia y comparabilidad del comparador;Definición y validez de variables y desenlaces;Sesgos de selección, información, confusión, medición y notificación;Modelos estadísticos, supuestos, ajustes y datos ausentes;Magnitud relativa y absoluta: RR, OR, HR, NNT y NNH;Precisión e intervalos de confianza;Robustez, sensibilidad, multiplicidad y subgrupos;Relevancia clínica frente a significación estadística;Aplicabilidad y balance beneficio-riesgo;Financiación, patrocinador e independencia");
+const ECA=sp("Hipótesis y desenlace principal preespecificados;Registro anterior al reclutamiento;Justificación muestral;Generación de secuencia aleatoria;Ocultación de la asignación;Enmascaramiento de pacientes, investigadores y evaluadores;Desequilibrios basales relevantes;Comparador acorde al estándar asistencial;Desenlace clínico o subrogado;Modificaciones del protocolo;Pérdidas, cruces y adherencia;Estimando y coherencia del análisis;Intención de tratar (ITT);Magnitud relativa y absoluta del efecto;Evaluación de eventos adversos;Correspondencia entre resultados y conclusiones");
+const ECA_N="Amenazas: aleatorización, desviaciones, pérdidas, medición y selección de resultados.";
+const COH=sp("Población de origen;Comparabilidad de grupos;Definición de exposición;Tiempo cero;Temporalidad exposición-desenlace;Identificación de confusores;Confusión por indicación;Medición de confusores antes de la exposición;Métodos de ajuste;Eventos suficientes para el modelo;Seguimiento suficiente y comparable;Pérdidas y datos ausentes;Riesgos competitivos;Supuestos estadísticos;Confusión residual;Análisis de sensibilidad;Distinguir asociación y causalidad");
+const COH_N="Según el método: Cox (proporcionalidad, censura, especificación, covariables temporales); logística (eventos, calibración, sobreajuste); propensity score (covariables, solapamiento, balance); matching (exclusiones, población del estimando); IPTW (positividad, pesos extremos, estabilización, balance); Fine-Gray (riesgos competitivos, interpretación del subdistribution HR); imputación múltiple (mecanismo de ausencia, sensibilidad). Sesgos: tiempo inmortal, indicación, usuario prevalente, causalidad inversa, selección, clasificación errónea.";
+const RS=sp("Pregunta explícita;Protocolo previo (p. ej. PROSPERO);Elegibilidad;Bases suficientes;Búsqueda reproducible;Restricciones de idioma/fecha justificadas;Literatura gris y registros cuando proceda;Selección independiente;Extracción verificada;Exclusiones justificadas;Herramienta de sesgo adecuada;Duplicación de poblaciones;Síntesis apropiada;Heterogeneidad;Sesgo de publicación;Certeza por desenlace;Conclusiones condicionadas por limitaciones");
+const MA=sp("Comparabilidad de poblaciones, intervenciones, comparadores, desenlaces, tiempos y diseños;Modelo de efecto común vs aleatorios (no decidir solo por el test de heterogeneidad);Forest plot: pesos, dirección, IC, discordancias y dependencia de estudios;I², τ² y Q;Intervalo de predicción;Sesgo de publicación: funnel plot, Egger si procede, estudios registrados no publicados;Robustez: leave-one-out, exclusión de alto riesgo, modelos alternativos, metarregresión, eventos raros/cero eventos;GRADE por desenlace");
+const DIAG=sp("Definición de enfermedad;Población diana;Inclusión consecutiva o aleatoria;Espectro de gravedad;Estándar de referencia válido;Verificación comparable;Enmascaramiento entre prueba índice y referencia;Umbral preespecificado;Intervalo entre pruebas;Resultados indeterminados;Tabla de verdaderos/falsos positivos y negativos;Intervalos de confianza;Probabilidad pretest;Validación independiente;Impacto sobre decisiones clínicas");
+const MOD=sp("Finalidad clínica;Población diana;Tamaño muestral;Eventos y parámetros;Predictores disponibles al aplicar el modelo;Selección de variables justificada;Evitar dicotomización arbitraria;Relaciones no lineales;Datos ausentes;Sobreajuste;Penalización o contracción;Validación interna bootstrap o cruzada;Discriminación;Calibración;Validación externa;Beneficio neto;Estudio de impacto clínico");
+const GUIA=sp("AGREE II · Alcance y objetivos: preguntas y población;AGREE II · Participación: multidisciplinariedad y pacientes;AGREE II · Rigor: búsqueda, evidencia, recomendaciones y actualización;AGREE II · Claridad: especificidad, alternativas y mensajes;AGREE II · Aplicabilidad: barreras, recursos, implementación y monitorización;AGREE II · Independencia: financiación y conflictos;Pregunta clínica de cada recomendación;Estudios de base;Evidencia directa o extrapolada;Certeza;Fuerza de recomendación;Beneficio absoluto;Riesgos;Preferencias de pacientes;Costes y recursos;Excepciones;Discrepancias con otras guías;Actualización;Conflictos");
+const K=(id,g,l,it,n,r,e)=>({id,g,l,it:typeof it==="string"?sp(it):it,n:n||"",r:r||"",e:e||""});
+const KB=[
+K("eca","Experimental","Ensayo clínico aleatorizado (general)",ECA,ECA_N,"CONSORT 2025","RoB 2"),
+K("eca_sup","Experimental","ECA de superioridad",ECA.concat(sp("Hipótesis de superioridad preespecificada;Diferencia clínicamente relevante para el cálculo muestral;Intervalo de confianza respecto al valor nulo;Beneficio absoluto;Multiplicidad;Eficacia y seguridad")),"No encontrar diferencias significativas no demuestra equivalencia. "+ECA_N,"CONSORT 2025","RoB 2"),
+K("eca_noinf","Experimental","ECA de no inferioridad",ECA.concat(sp("Justificación clínica y estadística del margen Δ;Proporción del efecto del tratamiento estándar que se conserva;Evidencia histórica del comparador;Supuesto de constancia;Sensibilidad del ensayo (assay sensitivity);Cálculo muestral acorde al margen;Concordancia de ITT y por protocolo según estimando;Pérdidas y cruces que favorezcan artificialmente la no inferioridad;Intervalo de confianza respecto al margen;Compensación de pérdida de eficacia por seguridad, coste o comodidad")),"Desenlace adverso: IC completamente por debajo del nulo = superioridad; IC que cruza el nulo pero excluye el margen = no inferioridad; IC que cruza el margen = inconcluso; IC íntegramente más allá del margen = inferioridad clínicamente relevante. "+ECA_N,"CONSORT 2025","RoB 2"),
+K("eca_equiv","Experimental","ECA de equivalencia",ECA.concat(sp("Justificación de ambos márgenes;Cálculo muestral acorde a los márgenes;Concordancia de análisis ITT y por protocolo;IC completo dentro de ambos márgenes")),ECA_N,"CONSORT 2025","RoB 2"),
+K("eca_prag","Experimental","Ensayo pragmático",ECA.concat(sp("Representatividad;Flexibilidad de la intervención;Adherencia real;Contexto asistencial;Aplicabilidad (PRECIS-2)")),ECA_N,"CONSORT 2025","RoB 2 + PRECIS-2"),
+K("eca_clus","Experimental","Ensayo por conglomerados",ECA.concat(sp("Unidad de aleatorización;Correlación intraclúster;Número de grupos;Contaminación;Ajuste por agrupamiento")),ECA_N,"CONSORT 2025 (extensión conglomerados)","RoB 2 (conglomerados)"),
+K("eca_cross","Experimental","Ensayo cruzado (crossover)",ECA.concat(sp("Estabilidad de la enfermedad;Periodo de lavado;Efecto de arrastre;Efecto periodo;Análisis pareado")),ECA_N,"CONSORT 2025 (extensión crossover)","RoB 2 (crossover)"),
+K("eca_fact","Experimental","Ensayo factorial",ECA.concat(sp("Interacciones entre intervenciones;Efectos principales;Potencia para efectos e interacciones")),ECA_N,"CONSORT 2025","RoB 2"),
+K("eca_adapt","Experimental","Ensayo adaptativo",ECA.concat(sp("Adaptaciones previstas en el protocolo;Análisis intermedios;Simulaciones;Control del error tipo I")),ECA_N,"CONSORT 2025 (ACE)","RoB 2"),
+K("nof1","Experimental","Ensayo N-of-1","Periodos repetidos;Aleatorización;Lavado;Variabilidad;Reproducibilidad","","CENT","Evaluación del diseño"),
+K("no_aleat","Experimental","Ensayo no aleatorizado","Confusión por indicación;Selección;Comparabilidad de grupos;Ajuste de confusión","","TREND según diseño","ROBINS-I"),
+K("fase1","Experimental","Ensayo fase I","Toxicidad;Esquema de escalada de dosis;Farmacocinética;Dosis máxima tolerada","","CONSORT/SPIRIT según diseño","Evaluación del diseño"),
+K("fase2","Experimental","Ensayo fase II","Señal de eficacia;Selección de dosis;Seguridad;Desenlace intermedio o subrogado","","CONSORT 2025","RoB 2 si aleatorizado"),
+K("fase4","Experimental","Estudio fase IV / poscomercialización","Seguridad a largo plazo;Eventos raros;Efectividad en práctica real","","STROBE/CONSORT según diseño","Según diseño"),
+K("cohorte","Observacional","Cohortes (prospectiva, retrospectiva o ambispectiva)",COH,COH_N,"STROBE","JBI, ROBINS-I (intervenciones) / ROBINS-E (exposiciones)"),
+K("cc","Observacional","Casos y controles","Definición de casos;Casos incidentes o prevalentes;Controles de la población fuente;Selección independiente de la exposición;Medición comparable;Sesgo de recuerdo;Selección y supervivencia;Emparejamiento;Análisis acorde al emparejamiento;Ajuste de confusión;Interpretación de OR según muestreo;Temporalidad y plausibilidad","La OR no equivale necesariamente al RR.","STROBE","JBI, CASP"),
+K("cc_anid","Observacional","Casos y controles anidados","Muestreo del conjunto en riesgo;Temporalidad;Análisis acorde al muestreo","","STROBE","JBI"),
+K("caso_coh","Observacional","Casos-cohorte","Representatividad de la subcohorte;Ponderación;Estimación de varianza","","STROBE","JBI"),
+K("case_cross","Observacional","Case-crossover","Ventanas de exposición;Exposición transitoria;Tendencias temporales;Arrastre","","STROBE","Evaluación del diseño"),
+K("sccs","Observacional","Series de casos autocontroladas (SCCS)","Dependencia temporal;Ajuste por edad;Evento que modifica la exposición;Mortalidad tras el evento","","STROBE","Evaluación del diseño"),
+K("transv","Observacional","Transversal","Representatividad;Selección;Tasa de respuesta;Definición diagnóstica;Instrumentos válidos;Precisión de la prevalencia;Confusión;Sesgo de supervivencia;Causalidad inversa;Limitaciones de temporalidad","","STROBE","AXIS, JBI"),
+K("ecol","Observacional","Ecológico","Unidad poblacional;Datos agregados;Diferencias demográficas;Estandarización;Autocorrelación espacial/temporal;Confusión;Falacia ecológica","","STROBE","Evaluación del diseño"),
+K("registro","Observacional","Registro / base administrativa (RIETE, CMBD…)","Cobertura;Inclusión consecutiva o selectiva;Exhaustividad;Representatividad de centros;Validación de variables;Heterogeneidad entre centros;Auditorías;Cambios temporales de recogida;Duplicados;Validez de códigos y algoritmos;Datos ausentes;Ajuste por centro y periodo;Confusión por indicación;Selección;Solapamiento con cohortes previas","Aplicar además la herramienta acorde al diseño analítico (p. ej., cohorte).","STROBE/RECORD","Según diseño"),
+K("emul","Observacional","Emulación de ensayo objetivo (target trial)","Elegibilidad;Estrategias de tratamiento;Asignación;Tiempo cero;Seguimiento;Desenlaces;Contraste causal;Plan de análisis;Sincronía de elegibilidad, asignación y seguimiento;Confusión;Positividad;Censura informativa;Supuestos causales","No elimina la confusión no medida.","STROBE (TARGET)","ROBINS-I"),
+K("antes_desp","Cuasiexperimental","Antes-después","Tendencias previas;Regresión a la media;Cambios concomitantes","","TREND","JBI, ROBINS-I"),
+K("sti","Cuasiexperimental","Serie temporal interrumpida","Número de observaciones;Cambio de nivel;Cambio de pendiente;Autocorrelación;Estacionalidad","","TREND","JBI, ROBINS-I"),
+K("did","Cuasiexperimental","Diferencias en diferencias","Tendencias paralelas;Anticipación;Cambios concomitantes","","TREND","ROBINS-I"),
+K("rd","Cuasiexperimental","Regresión discontinua","Umbral;Manipulación del umbral;Ancho de banda","","TREND","ROBINS-I"),
+K("iv","Cuasiexperimental","Variables instrumentales","Relevancia del instrumento;Independencia;Restricción de exclusión","","STROBE","Supuestos causales"),
+K("hist","Cuasiexperimental","Controles históricos","Cambios poblacionales;Cambios terapéuticos;Cambios tecnológicos;Cambios diagnósticos","","TREND","ROBINS-I"),
+K("diag","Diagnóstico y pronóstico","Precisión diagnóstica",DIAG,"Calcular o verificar: S = VP/(VP+FN); E = VN/(VN+FP); VPP; VPN; LR+ = S/(1−E); LR− = (1−S)/E; AUC; DOR. Sesgos: espectro, verificación parcial/diferencial, incorporación, elección del umbral.","STARD","QUADAS (versión vigente, incl. QUADAS-3)"),
+K("pron","Diagnóstico y pronóstico","Factores pronósticos","Representatividad;Momento basal;Medición del factor;Desenlace objetivo;Seguimiento;Pérdidas;Ajuste por factores conocidos;Número de eventos;Riesgos competitivos;Robustez;Valor pronóstico adicional;Reproducibilidad externa","","REMARK cuando proceda","QUIPS"),
+K("mod_dev","Diagnóstico y pronóstico","Desarrollo de modelo predictivo",MOD,"Validación: discriminación (AUC/C), calibración (curva, intercepto, pendiente), utilidad (decision curve analysis). AUC elevado no garantiza utilidad.","TRIPOD+AI","PROBAST+AI"),
+K("mod_val","Diagnóstico y pronóstico","Validación de modelo predictivo","Población de validación independiente;Diferencias de casemix;Predictores medidos igual;Discriminación (AUC/C);Calibración: curva, intercepto y pendiente;Recalibración;Beneficio neto (decision curve);Datos ausentes;Número de eventos","AUC elevado no garantiza utilidad.","TRIPOD+AI","PROBAST+AI"),
+K("biomarc","Diagnóstico y pronóstico","Biomarcador","Validez analítica;Validez clínica;Umbral;Reproducibilidad;Valor añadido sobre predictores establecidos","","REMARK cuando proceda","QUADAS/QUIPS según pregunta"),
+K("rs","Síntesis","Revisión sistemática (sin metaanálisis)",RS,"Puede no incluir metaanálisis.","PRISMA 2020","AMSTAR 2, ROBIS, GRADE"),
+K("ma","Síntesis","Revisión sistemática con metaanálisis",RS.concat(MA),"Interpretar magnitud y precisión, no solo si el IC cruza 1. I² bajo no excluye heterogeneidad clínica; asimetría del funnel no demuestra sesgo y con <10 estudios hay poca potencia.","PRISMA 2020","AMSTAR 2, ROBIS, GRADE por desenlace"),
+K("nma","Síntesis","Metaanálisis en red",RS.concat(sp("Conectividad de la red;Comparabilidad;Transitividad;Coherencia directa e indirecta;Inconsistencia local/global;Heterogeneidad;Influencia del riesgo de sesgo;Precisión de comparaciones indirectas;Rankings SUCRA/P-scores;Certeza por comparación")),"No inferir superioridad clínica por el ranking.","PRISMA-NMA","CINeMA, ROBIS"),
+K("ipd","Síntesis","Metaanálisis de datos individuales (IPD)",RS.concat(sp("Proporción de estudios/pacientes con datos obtenidos;Diferencias con estudios no disponibles;Armonización;Integridad de datos;Análisis en una o dos etapas;Agrupación por estudio;Interacciones tratamiento-paciente")),"","PRISMA-IPD","AMSTAR 2, ROBIS"),
+K("ma_diag","Síntesis","Metaanálisis diagnóstico",RS.concat(sp("Estándares de referencia;Umbrales;Heterogeneidad;Modelos bivariados/HSROC;Correlación sensibilidad-especificidad;QUADAS en estudios primarios")),"No combinar sensibilidad y especificidad de forma ingenua.","PRISMA-DTA","QUADAS en primarios"),
+K("narr","Síntesis","Revisión narrativa","Justificación;Objetivos;Búsqueda;Selección de referencias;Razonamiento científico;Equilibrio en la presentación de datos","","—","SANRA"),
+K("paraguas","Síntesis","Revisión paraguas","Calidad de las revisiones incluidas;Solapamiento de estudios primarios;Duplicación;Discrepancias entre revisiones","","PRIOR","AMSTAR 2, ROBIS"),
+K("scoping","Síntesis","Revisión de alcance (scoping)","Pregunta PCC;Exhaustividad;Clasificación de la evidencia;Identificación de lagunas","Una scoping review no tiene como objetivo estimar eficacia.","PRISMA-ScR","JBI según objetivo"),
+K("rapida","Síntesis","Revisión rápida","Simplificaciones metodológicas;Efecto de las restricciones","","PRISMA-RR","AMSTAR 2"),
+K("viva","Síntesis","Revisión viva (living)","Frecuencia de actualización;Criterios de actualización;Análisis repetidos","","PRISMA 2020","AMSTAR 2, ROBIS"),
+K("realista","Síntesis","Revisión realista","Teoría de programa;Mecanismos;Contexto;Resultados","","RAMESES","Evaluación del método"),
+K("integr","Síntesis","Revisión integrativa","Combinación de diseños;Evaluación diferenciada por diseño;Síntesis","","—","Según diseños incluidos"),
+K("metasint","Síntesis","Metasíntesis cualitativa","Selección;Interpretación;Coherencia;Confianza (GRADE-CERQual)","","ENTREQ","GRADE-CERQual"),
+K("caso","Descriptiva","Caso clínico","Novedad;Antecedentes;Cronología;Fundamentación diagnóstica;Alternativas descartadas;Intervención descrita;Evolución documentada;Plausibilidad;Explicaciones alternativas;Consentimiento","","CARE","JBI"),
+K("serie","Descriptiva","Serie de casos","Criterios uniformes;Inclusión consecutiva y exhaustiva;Denominador conocido si procede;Homogeneidad diagnóstica;Descripción individual;Seguimiento;Selección de casos favorables;Ausencia de comparador","Genera hipótesis y señales; no establece eficacia comparativa ni causalidad.","Según especialidad","JBI"),
+K("cualit","Cualitativa","Investigación cualitativa","Congruencia pregunta-método;Selección de participantes;Suficiencia de la muestra;Saturación si procede;Recogida de datos;Codificación;Triangulación;Reflexividad;Credibilidad;Transferibilidad","","COREQ, SRQR","CASP, JBI"),
+K("mixta","Cualitativa","Métodos mixtos","Justificación del diseño mixto;Calidad de cada componente;Integración;Discordancias;Valor añadido","","GRAMMS","MMAT"),
+K("econ","Económica","Evaluación económica","Tipo de análisis (coste-efectividad, utilidad, beneficio, minimización, impacto presupuestario);Perspectiva;Comparador;Horizonte temporal;Costes directos e indirectos;Datos de eficacia;Datos de costes;Utilidades;Descuento;Estructura y validación del modelo;ICER;Umbral de disposición a pagar;Sensibilidad determinista;Sensibilidad probabilística;Transferibilidad;Conflictos","ICER = (Coste A − Coste B)/(Efectividad A − Efectividad B). La minimización de costes exige equivalencia de resultados demostrada.","CHEERS 2022","Drummond, JBI"),
+K("invitro","Traslacional","Estudio in vitro","Modelo;Controles;Concentraciones fisiológicas;Réplicas biológicas;Reproducibilidad","","—","Evaluación del diseño"),
+K("animal","Traslacional","Estudio en animales","Modelo animal;Aleatorización;Enmascaramiento;Tamaño muestral;Bienestar;Extrapolación a humanos","","ARRIVE 2.0","SYRCLE"),
+K("gwas","Traslacional","Genética / GWAS","Estratificación poblacional;Calidad del genotipado;Multiplicidad;Replicación;Tamaño del efecto","","STREGA","Evaluación del diseño"),
+K("mendel","Traslacional","Aleatorización mendeliana","Relevancia del instrumento;Independencia;Restricción de exclusión;Pleiotropía;Análisis de sensibilidad","","STROBE-MR","Supuestos causales"),
+K("omicas","Traslacional","Ómicas","Normalización;Efecto lote;Multiplicidad;FDR;Validación independiente","","Según plataforma","Evaluación del diseño"),
+K("pkpd","Traslacional","Farmacocinética / farmacodinámica","Población: peso, edad, función renal/hepática, representatividad;Justificación de dosis, vía y administración;Número y tiempos de muestreo;AUC (exposición sistémica);Cmax/Cmin;Tmax;Vida media y acumulación;Aclaramiento;Volumen de distribución;Momento del estado estacionario;Relación concentración-efecto;Variabilidad inter e intraindividual;Relevancia clínica: exposición, eficacia y toxicidad","Una diferencia de concentración o de actividad anti-Xa no demuestra por sí sola diferencias de trombosis o hemorragia.","ClinPK","Evaluación del diseño"),
+K("auditoria","Servicios sanitarios","Auditoría clínica","Estándar;Criterios;Excepciones;Indicadores;Denominador;Muestra;Fuentes de datos;Variabilidad;Reauditoría","","SQUIRE 2.0","Según diseño"),
+K("calidad","Servicios sanitarios","Mejora de calidad","Problema;Medición basal;Causas;Intervención reproducible;Indicadores de estructura, proceso y resultado;Indicadores de equilibrio;Tendencias temporales;Relevancia clínica;Sostenibilidad;Replicabilidad","","SQUIRE 2.0","Según diseño"),
+K("implem","Servicios sanitarios","Investigación de implementación","Aceptabilidad;Adopción;Pertinencia;Viabilidad;Fidelidad;Costes;Penetración;Sostenibilidad;Resultados clínicos","Marcos: RE-AIM, CFIR.","StaRI","Según diseño"),
+K("guia","Recomendaciones","Guía de práctica clínica",GUIA,"Fuerza de recomendación y certeza no son equivalentes.","RIGHT","AGREE II, AGREE-REX, GRADE"),
+K("consenso","Recomendaciones","Consenso / Delphi / posicionamiento","Necesidad del consenso;Selección y representatividad del panel;Multidisciplinariedad;Revisión previa de la evidencia;Método;Definición de consenso;Votación;Discrepancias;Conflictos;Separar evidencia y opinión;Delphi: anonimato, rondas, participación, pérdidas, umbral previo, retroalimentación y estabilidad","Consenso no implica alta certeza.","ACCORD","Evaluación del método"),
+K("subgr","Análisis derivados","Análisis de subgrupos","Preespecificación;Hipótesis biológica;Variable basal;Número de subgrupos;Potencia;Test de interacción;Multiplicidad;Dirección del efecto;Consistencia externa;Papel del azar","Diferentes valores p en dos subgrupos no prueban interacción.","CONSORT/PRISMA","ICEMAN"),
+K("posthoc","Análisis derivados","Análisis post hoc","Hipótesis surgida tras ver los resultados;Número de análisis realizados;Decisiones dirigidas por los datos;Confirmación independiente","","CONSORT/STROBE","ICEMAN"),
+K("secund","Análisis derivados","Análisis secundario de ensayo o cohorte","Protocolo original;Población aleatorizada;Potencia para el nuevo desenlace;Multiplicidad;Duplicación de publicaciones","Las exposiciones no aleatorizadas no conservan la protección frente a confusión.","Según diseño","ROBINS-I si la exposición no es aleatorizada"),
+K("prot_eca","Otros formatos","Protocolo de ensayo","Hipótesis;Diseño;Desenlaces;Tamaño muestral;Estimando;Plan estadístico","","SPIRIT 2025","Evaluación del protocolo"),
+K("prot_rs","Otros formatos","Protocolo de revisión","Pregunta;Elegibilidad;Búsqueda;Síntesis","","PRISMA-P","Evaluación del protocolo"),
+K("editorial","Otros formatos","Editorial / perspectiva / opinión","Bibliografía que lo sustenta;Calidad de la argumentación;Hechos frente a hipótesis y opiniones;Independencia;Conflictos de interés","","—","Evaluación del argumento"),
+K("carta","Otros formatos","Carta científica / carta al editor","Diseño subyacente;Tamaño;Métodos;Prudencia de las conclusiones;Validez de las críticas;Repercusión","","Según diseño","Según diseño"),
+K("preprint","Otros formatos","Preprint o abstract de congreso","Ausencia de revisión por pares;Métodos descritos;Versiones;Información incompleta o preliminar;Riesgo de publicación selectiva","","Según diseño","Según diseño"),
+K("bibliom","Otros formatos","Bibliometría","Bases de datos;Estrategia de búsqueda;Cobertura;Indicadores;Análisis de citación","","—","Evaluación del método"),
+K("concord","Otros formatos","Concordancia / fiabilidad","Kappa;ICC;Bland-Altman;Límites de concordancia;Relevancia clínica de las discrepancias","","GRRAS","COSMIN"),
+K("cuest","Otros formatos","Desarrollo/validación de cuestionario","Validez de contenido;Validez de constructo;Fiabilidad;Error de medida;Sensibilidad al cambio;Interpretabilidad","","COSMIN Reporting","COSMIN Risk of Bias"),
+K("fv","Otros formatos","Farmacovigilancia","Fuente de notificaciones;Duplicados;Infranotificación;ROR/PRR;Evaluación de causalidad","Las señales de desproporcionalidad no estiman riesgo.","READUS-PV","Evaluación del método"),
+K("mediac","Otros formatos","Análisis de mediación","Temporalidad;Efectos directos e indirectos;Confusión exposición-mediador-desenlace;Supuestos","","AGReMA","Supuestos causales"),
+K("carga","Otros formatos","Carga de enfermedad","Fuentes de datos;Incidencia;Prevalencia;DALY;Estandarización;Modelos","","GATHER","Evaluación del método")
+];
+const KBI=Object.fromEntries(KB.map(t=>[t.id,t]));
+const GROUPS=[...new Set(KB.map(t=>t.g))];
+const STAT_RULES="RR (nulo 1): interpretar con riesgo basal. OR: no equivale necesariamente a RR. HR: no es reducción directa del riesgo acumulado. IRR: considera tiempo-persona. Diferencia de riesgos (nulo 0): depende del horizonte. NNT/NNH dependen del riesgo basal y del seguimiento; NNT = 1/reducción absoluta (redondeo superior), mismo horizonte. Errores frecuentes: p>0,05 no demuestra ausencia de efecto; p<0,05 no demuestra relevancia clínica; OR=2 duplica odds, no necesariamente riesgo; HR=0,70 reduce el hazard, no el riesgo acumulado; asociación ajustada no prueba causalidad; AUC alto no garantiza utilidad; metaanálisis no garantiza evidencia superior; I² bajo no excluye heterogeneidad clínica; cero eventos adversos no garantiza seguridad; un compuesto positivo no demuestra beneficio de cada componente; propensity score no equivale a aleatorización.";
+const JUICIOS=["resultados creíbles","algunas limitaciones relevantes","limitaciones importantes","no concluyentes"];
+function typeBrief(t){return `Tipo: ${t.l} (${t.g}).\nCriterios específicos del diseño (evalúalos TODOS, en este orden):\n${t.it.map((x,i)=>`${i+1}. ${x}`).join("\n")}${t.n?`\nNotas del manual: ${t.n}`:""}\nHerramientas: notificación ${t.r}; evaluación crítica ${t.e}.`}
+
+/* ---------- Ejemplo pre-analizado (estudio ficticio) ---------- */
+const DEMO={
+meta:{titulo:"Rehabilitación cardiopulmonar supervisada tras embolia pulmonar de riesgo intermedio: ensayo clínico aleatorizado multicéntrico (REHAB-EP)",autores:["Laura Ortega","Miguel Ibáñez","Pilar Ferrer","Andrés Calvo","Rocío Soler"],revista:"Revista de Ejemplo en Medicina Vascular",anio:"2025"},
+nivel1:{
+ titulo:{original:"Rehabilitación cardiopulmonar supervisada tras embolia pulmonar de riesgo intermedio: ensayo clínico aleatorizado multicéntrico (REHAB-EP)",alerta:"El título habla de «rehabilitación cardiopulmonar», pero la intervención es solo entrenamiento aeróbico y de fuerza durante 8 semanas, y la variable principal es funcional (PM6M), no clínica. No permite concluir nada sobre recurrencia, HTPTEC ni mortalidad."},
+ filtro:{puntuacion:4,veredicto:"Sí merece la pena si te interesa el seguimiento post-EP o el diseño de ensayos de intervención no farmacológica",motivo:"Diseño sólido (evaluador ciego, multicéntrico) y pregunta relevante; efecto modesto, cercano a la diferencia mínima clínicamente importante."},
+ abstract:[
+  {tipo:"objetivo",texto:"Evaluar si un programa de ejercicio supervisado de 8 semanas mejora la capacidad funcional a los 6 meses en supervivientes de embolia pulmonar de riesgo intermedio."},
+  {tipo:"pregunta",texto:"¿Aumenta un programa supervisado la distancia recorrida en la prueba de marcha de 6 minutos (PM6M) frente a la atención habitual?"},
+  {tipo:"metodologia",texto:"Ensayo aleatorizado, abierto y con evaluador ciego en 6 hospitales; se incluyeron 212 pacientes entre 3 y 6 semanas tras el alta, aleatorizados 1:1 a 24 sesiones supervisadas o a consejo estándar."},
+  {tipo:"metodologia",texto:"La variable principal fue el cambio en la PM6M a 6 meses; las secundarias, VO2 pico, calidad de vida (PEmb-QoL), disnea (mMRC) y eventos adversos."},
+  {tipo:"resultados",texto:"La PM6M aumentó 48 m en el grupo intervención frente a 19 m en el control (diferencia 29 m; IC 95 % 12–46; p = 0,001)."},
+  {tipo:"resultados",texto:"El VO2 pico mejoró 1,6 mL/kg/min; no hubo diferencias en recurrencia de ETEV ni en hemorragia mayor."}
+ ],
+ conclusiones:["El ejercicio supervisado mejora de forma moderada la capacidad funcional a 6 meses tras una EP de riesgo intermedio.","El programa es seguro: no aumenta recurrencias ni hemorragias en pacientes anticoagulados.","Los autores proponen incorporar la derivación a rehabilitación en las consultas de seguimiento post-EP."],
+ limitaciones:["Diseño abierto: los pacientes conocían su grupo (posible efecto de motivación sobre la PM6M).","La diferencia de 29 m queda en el límite de la diferencia mínima clínicamente importante (≈ 25–33 m).","Se excluyó a mayores de 80 años, EP de alto riesgo y pacientes con cáncer activo.","Seguimiento de solo 6 meses: no evalúa HTPTEC ni síndrome post-EP a largo plazo.","Adherencia del 78 % y sin análisis de coste-efectividad."],
+ mapa:[
+  {tipo:"Figura",id:"Figura 1",descripcion:"Diagrama CONSORT: 486 cribados, 212 aleatorizados, 9 % de pérdidas a 6 meses.",central:"Pérdidas equilibradas entre brazos."},
+  {tipo:"Figura",id:"Figura 2",descripcion:"Evolución de la PM6M basal, a 8 semanas y a 6 meses por brazo.",central:"Las curvas se separan a las 8 semanas y la diferencia se mantiene."},
+  {tipo:"Tabla",id:"Tabla 1",descripcion:"Características basales (edad media 61 años, 46 % mujeres, 71 % con disfunción de VD).",central:"Grupos comparables."},
+  {tipo:"Tabla",id:"Tabla 2",descripcion:"Variables principal y secundarias con diferencias e IC 95 %.",central:"PM6M +29 m; PEmb-QoL −6 puntos; mMRC sin cambios."},
+  {tipo:"Modelo",id:"Modelo ANCOVA",descripcion:"Ajusta el cambio en PM6M por el valor basal y el centro.",central:"ΔPM6M = β0 + β1·grupo + β2·PM6M_basal + β3·centro + ε ; β1 = 29 m"}
+ ]
+},
+nivel2:{
+ historia:{contexto:"Hasta la mitad de los supervivientes de EP refieren disnea o intolerancia al esfuerzo meses después, aun sin HTPTEC (el llamado síndrome post-EP).",problema:"Las guías mencionan la rehabilitación, pero apenas hay ensayos y la evidencia previa procede de estudios pequeños y heterogéneos.",pregunta:"¿Mejora un programa supervisado y estandarizado la capacidad funcional frente al consejo habitual?",metodologia:"Aleatorizan a los pacientes tras el alta; un grupo hace 3 sesiones semanales de ejercicio aeróbico y de fuerza durante 8 semanas; un evaluador que no sabe el grupo mide la PM6M a los 6 meses."},
+ esqueleto:[
+  {seccion:"Introducción",contenido:"Carga del síndrome post-EP y vacío de evidencia; hipótesis de superioridad."},
+  {seccion:"Métodos",contenido:"Criterios de inclusión, descripción del programa, cálculo muestral (diferencia esperada 30 m, potencia 90 %), ANCOVA."},
+  {seccion:"Resultados",contenido:"Tablas 1–2 y Figura 2; análisis por subgrupos (disfunción de VD, edad) en material suplementario."},
+  {seccion:"Discusión",contenido:"Comparación con estudios previos, relevancia clínica de 29 m y limitaciones."},
+  {seccion:"Conclusiones",contenido:"Mejora funcional moderada y segura; propuesta de integración en el seguimiento."}
+ ]
+},
+nivel3:{nino:"Imagina que un tapón se atasca en las tuberías que llevan sangre a los pulmones. Los médicos lo deshacen con medicinas, pero muchas personas, meses después, se siguen cansando al subir escaleras. Estos investigadores se preguntaron: ¿y si, además de las medicinas, estas personas hicieran ejercicio con un entrenador? Dividieron a 212 pacientes en dos grupos al azar, como echando una moneda. Unos hicieron ejercicio tres veces por semana con supervisión durante dos meses; los otros solo recibieron consejos para moverse en casa. Seis meses después, les pidieron caminar todo lo que pudieran durante seis minutos. Los que entrenaron caminaron unos 29 metros más que los otros. No parece mucho, pero es más o menos la distancia que los pacientes empiezan a notar en su día a día. Y lo importante: hacer ejercicio no les hizo sangrar más ni volvieron a tener más trombos. ¿Qué significa? Que derivar a rehabilitación tras una embolia es seguro y ayuda algo. Pero quedan dudas: los pacientes sabían en qué grupo estaban, no se incluyó a los más mayores ni a los que tenían cáncer, y no sabemos qué pasa al cabo de varios años."},
+lectura_critica:{tipo_id:"eca_sup",diseno:"Ensayo clínico aleatorizado de superioridad, multicéntrico, de grupos paralelos 1:1, abierto con evaluador ciego",facetas:["Multicéntrico","Abierto con evaluador ciego","Intervención no farmacológica"],
+ pico:{P:"Adultos con EP de riesgo intermedio, 3–6 semanas tras el alta",I:"24 sesiones supervisadas de ejercicio aeróbico y de fuerza (8 semanas)",C:"Consejo estándar de actividad física",O:"Cambio en la PM6M",T:"6 meses"},
+ pasos_comunes:[
+  {juicio:"Sí",comentario:"PICO explícita en la introducción y en el registro."},
+  {juicio:"Sí",comentario:"El ECA es el diseño adecuado para estimar la eficacia de una intervención."},
+  {juicio:"Sí",comentario:"Registrado antes del reclutamiento; desenlace principal y plan estadístico preespecificados."},
+  {juicio:"Dudoso",comentario:"212 de 486 cribados; excluye >80 años, EP de alto riesgo y cáncer activo: probable selección de pacientes motivados."},
+  {juicio:"Sí",comentario:"Cálculo para detectar 30 m con potencia del 90 %."},
+  {juicio:"Dudoso",comentario:"«Consejo estándar» poco definido y probablemente heterogéneo entre centros; sin control de atención."},
+  {juicio:"Dudoso",comentario:"PM6M validada pero sensible a motivación y aprendizaje; desenlace funcional, no clínico duro."},
+  {juicio:"Dudoso",comentario:"Diseño abierto: riesgo de sesgo de rendimiento; el evaluador ciego mitiga el de detección."},
+  {juicio:"Dudoso",comentario:"ANCOVA ajustada por basal y centro, adecuada; no se detalla el manejo del 9 % de datos ausentes."},
+  {juicio:"Sí",comentario:"Diferencia de medias 29 m; desenlace continuo, NNT no aplicable directamente."},
+  {juicio:"Sí",comentario:"IC 95 % 12–46 m: excluye el nulo, pero el límite inferior es clínicamente irrelevante."},
+  {juicio:"Dudoso",comentario:"Secundarias sin corrección por multiplicidad; subgrupos solo en suplemento."},
+  {juicio:"Dudoso",comentario:"29 m queda en el límite de la DMCI (≈ 25–33 m)."},
+  {juicio:"Dudoso",comentario:"Beneficio modesto y sin señal de daño; aplicable a <80 años sin cáncer y con acceso a rehabilitación."},
+  {juicio:"Sí",comentario:"Financiación pública; sin conflictos relevantes declarados."}],
+ especificos:[
+  {juicio:"Sí",comentario:"Hipótesis y desenlace principal definidos en el protocolo."},
+  {juicio:"Sí",comentario:"Registro previo al primer paciente."},
+  {juicio:"Sí",comentario:"30 m, potencia 90 %, α 0,05."},
+  {juicio:"Sí",comentario:"Secuencia generada por ordenador, bloques estratificados por centro."},
+  {juicio:"Sí",comentario:"Asignación centralizada vía web."},
+  {juicio:"Dudoso",comentario:"Solo el evaluador está cegado; pacientes y fisioterapeutas no."},
+  {juicio:"Sí",comentario:"Tabla 1 sin desequilibrios relevantes."},
+  {juicio:"Dudoso",comentario:"Comparador poco estandarizado."},
+  {juicio:"Dudoso",comentario:"Desenlace funcional (PM6M), no clínico."},
+  {juicio:"Sí",comentario:"No se describen cambios del protocolo."},
+  {juicio:"Dudoso",comentario:"9 % de pérdidas; adherencia del 78 %."},
+  {juicio:"Dudoso",comentario:"No se define explícitamente el estimando (efecto de la asignación vs de la adherencia)."},
+  {juicio:"Dudoso",comentario:"ITT modificada: excluye a quien no tiene PM6M a 6 meses."},
+  {juicio:"Sí",comentario:"Se informa la diferencia absoluta con su IC."},
+  {juicio:"Sí",comentario:"Recurrencia de ETEV, hemorragia mayor (ISTH) y eventos durante las sesiones."},
+  {juicio:"Dudoso",comentario:"Título y conclusión («rehabilitación cardiopulmonar») algo más amplios que lo demostrado."},
+  {juicio:"Sí",comentario:"Superioridad preespecificada."},
+  {juicio:"Sí",comentario:"Diferencia de 30 m, coherente con la DMCI."},
+  {juicio:"Sí",comentario:"El IC excluye el 0."},
+  {juicio:"Sí",comentario:"29 m de diferencia media."},
+  {juicio:"No",comentario:"Variables secundarias sin ajuste por multiplicidad."},
+  {juicio:"Sí",comentario:"Se informan eficacia y seguridad."}],
+ efecto:{relativo:"No aplica (desenlace continuo).",absoluto:"Diferencia de medias en PM6M 29 m (IC 95 % 12–46); VO2 pico +1,6 mL/kg/min.",nnt:"No calculable con los datos publicados; requeriría la proporción de pacientes que alcanzan la DMCI en cada brazo.",precision:"IC amplio: su límite inferior (12 m) no es clínicamente relevante.",relevancia:"Estadísticamente significativo; relevancia clínica limítrofe."},
+ sesgos:["Sesgo de rendimiento por diseño abierto (motivación, efecto Hawthorne).","Atención no igualada entre brazos: parte del efecto puede deberse al contacto, no al ejercicio.","Selección de voluntarios motivados (212/486 cribados).","Desgaste del 9 % con manejo de ausentes no descrito."],
+ trampas:["p = 0,001 no demuestra relevancia clínica.","No encontrar más recurrencias ni hemorragias no demuestra seguridad: el ensayo no tiene potencia para eventos raros.","Mejorar la PM6M no equivale a prevenir el síndrome post-EP ni la HTPTEC."],
+ no_comunicado:["Método de manejo de datos ausentes.","Contenido del consejo estándar en cada centro.","Proporción de respondedores (≥ DMCI) por brazo.","Test de interacción de los subgrupos en el texto principal."],
+ herramientas:{notificacion:"CONSORT 2025",evaluacion:"RoB 2 — juicio probable: algunas preocupaciones (desviaciones de la intervención y medición del desenlace)"},
+ juicio_global:"algunas limitaciones relevantes",
+ conclusion:"En pacientes menores de 80 años sin cáncer activo tras una EP de riesgo intermedio, el ejercicio supervisado mejora de forma modesta la capacidad funcional a 6 meses sin señal de daño. Es razonable ofrecerlo a pacientes sintomáticos, sin esperar beneficio en desenlaces duros."},
+ficha:{titulo:"REHAB-EP: ejercicio supervisado tras EP de riesgo intermedio (ensayo aleatorizado)",diseno:"ECA de superioridad, multicéntrico, abierto con evaluador ciego",juicio:"Algunas limitaciones relevantes",autores:["Laura Ortega","Miguel Ibáñez","Pilar Ferrer","Andrés Calvo","Rocío Soler"],resumen:"Ensayo multicéntrico con evaluador ciego (n = 212): 8 semanas de ejercicio supervisado mejoran la PM6M en 29 m a 6 meses frente al consejo habitual, sin más recurrencias ni hemorragias. Interesa sobre todo por su diseño: variable funcional, ANCOVA ajustada por basal y cálculo muestral sobre la diferencia mínima importante.",utilidad:"Metodología replicable para un ensayo de intervención no farmacológica post-EP: cegamiento del evaluador, PM6M como variable principal y ANCOVA. Útil como referencia de tamaño de efecto (29 m) para calcular la muestra.",variables:["PM6M (principal)","VO2 pico","PEmb-QoL","Escala mMRC","Recurrencia de ETEV","Hemorragia mayor (ISTH)","Disfunción de VD basal","Adherencia a sesiones"],conclusiones:"Mejora funcional moderada y segura; apoya derivar a rehabilitación en el seguimiento post-EP, sin datos sobre desenlaces duros.",dudas:["¿Se ajustó por multiplicidad en las variables secundarias?","¿Qué pasa en los subgrupos con cáncer o mayores de 80 años, que fueron excluidos?","¿Cuál es la diferencia mínima importante de la PM6M validada específicamente en EP?"]}
+};
+const DEMO_REASON="Por la metodología: diseño del ensayo y elección de la variable principal";
+
+/* ---------- Prompt ---------- */
+const SCHEMA=`{
+ "meta":{"titulo":"","autores":["Nombre Apellido"],"revista":"","anio":""},
+ "nivel1":{
+  "titulo":{"original":"título literal","alerta":"texto si el título es engañoso o ambiguo frente a lo que hace el estudio; si no, cadena vacía"},
+  "filtro":{"puntuacion":1-5,"veredicto":"¿merece la pena leerlo? una frase","motivo":"una o dos frases"},
+  "abstract":[{"tipo":"objetivo|pregunta|metodologia|resultados","texto":"frase del abstract (literal o casi literal, traducida al español si hace falta)"}],
+  "conclusiones":["idea principal sintetizando el arranque de cada párrafo de conclusiones"],
+  "limitaciones":["lo que NO investigaron o limitaciones reconocidas por los autores"],
+  "mapa":[{"tipo":"Figura|Tabla|Ecuación|Modelo","id":"Figura 1","descripcion":"qué muestra","central":"resultado o ecuación central"}]
+ },
+ "nivel2":{
+  "historia":{"contexto":"","problema":"","pregunta":"","metodologia":"cómo funciona su metodología"},
+  "esqueleto":[{"seccion":"Introducción","contenido":"qué información concreta hay en esta sección"}]
+ },
+ "nivel3":{"nino":"explicación sin tecnicismos innecesarios de 180–270 palabras: historia, conclusiones e implicaciones reales"},
+ "lectura_critica":{
+  "diseno":"diseño REAL del artículo descrito con precisión",
+  "facetas":["otras características de diseño aplicables (p. ej., pragmático, multicéntrico)"],
+  "pico":{"P":"","I":"intervención o exposición","C":"comparador","O":"desenlace principal","T":"horizonte temporal"},
+  "pasos_comunes":[{"item":"cada uno de los 15 pasos comunes, en orden","juicio":"Sí|No|Dudoso|No aplica","comentario":"breve, con el dato concreto y su localización (tabla, figura, página, suplemento) si aparece"}],
+  "especificos":[{"item":"cada criterio específico del diseño, en orden","juicio":"Sí|No|Dudoso|No aplica","comentario":""}],
+  "efecto":{"relativo":"RR/OR/HR/IRR con IC","absoluto":"diferencia de riesgos o de medias, eventos por 1.000","nnt":"NNT/NNH con horizonte; si lo calculas tú, indícalo","precision":"","relevancia":"relevancia clínica frente a significación estadística"},
+  "sesgos":["principales sesgos y amenazas a la validez, propios de este diseño"],
+  "trampas":["errores de interpretación aplicables a este artículo"],
+  "no_comunicado":["información relevante que el artículo NO comunica"],
+  "herramientas":{"notificacion":"","evaluacion":"herramienta y juicio probable si es posible (p. ej., RoB 2: algunas preocupaciones)"},
+  "juicio_global":"resultados creíbles|algunas limitaciones relevantes|limitaciones importantes|no concluyentes",
+  "conclusion":"conclusión clínica y aplicabilidad, proporcional a los resultados"
+ },
+ "ficha":{"titulo":"","diseno":"diseño en pocas palabras","juicio":"juicio global","autores":[""],"resumen":"enfocado al motivo de lectura","utilidad":"utilidad para mi investigación/tesis: metodología, datos, historia o ideas aprovechables","variables":[""],"conclusiones":"","dudas":["conceptos difíciles o puntos a revisar"]}
+}`;
+function buildClassify(text){
+ return `Identifica el diseño REAL del artículo (no el que declaran los autores si no coincide). Elige el tipo más específico de esta lista:
+${KB.map(t=>`${t.id}: ${t.l} [${t.g}]`).join("\n")}
+Responde SOLO con JSON: {"tipo_id":"id de la lista","facetas":["otras características aplicables"],"justificacion":"una frase"}
+
+ARTÍCULO (extracto):
+"""
+${text.slice(0,14000)}
+"""`;
+}
+function buildPrompt(text,reason,t){
+ return `Eres un investigador experto en lectura crítica de artículos académicos y metodología. Analiza el artículo de abajo siguiendo un flujo de 3 niveles (de lo general a lo específico), una lectura crítica adaptada a su diseño y una ficha final.
+
+TIPO DE ARTÍCULO SELECCIONADO
+${typeBrief(t)}
+
+15 PASOS COMUNES (evalúalos todos, en orden):
+${C15.map((x,i)=>`${i+1}. ${x}`).join("\n")}
+
+REGLAS DE INTERPRETACIÓN ESTADÍSTICA
+${STAT_RULES}
+
+INSTRUCCIONES DE LECTURA CRÍTICA
+Comprueba primero si el diseño real coincide con el seleccionado; si no, indícalo en "diseno" y en "facetas", pero aplica igualmente los criterios del tipo seleccionado. Distingue validez interna, magnitud del efecto, precisión y validez externa. Distingue lo comunicado de lo no comunicado; no inventes datos. Cita páginas, tablas y suplementos cuando estén disponibles. Extrae efectos relativos y absolutos, IC, riesgos, sesgos y aplicabilidad. Separa el juicio de riesgo de sesgo de la certeza del cuerpo de evidencia. No sumes respuestas como puntuación de calidad: un defecto crítico puede invalidar un estudio. Usa "No aplica" cuando un criterio no proceda. Adapta también el mapa visual, el esqueleto y las limitaciones al tipo de artículo (p. ej., forest plot, I² y GRADE en metaanálisis; tabla 2×2, LR y curva ROC en diagnóstico; curva de calibración en modelos; margen Δ en no inferioridad).
+
+Responde SOLO con un objeto JSON válido (sin markdown, sin texto antes ni después) con EXACTAMENTE esta estructura:
+Responde SOLO con un objeto JSON válido (sin markdown, sin texto antes ni después) con EXACTAMENTE esta estructura:
+${SCHEMA}
+Reglas:
+- Todo en español.
+- En "abstract" clasifica TODAS las frases del abstract en uno de los 4 tipos; respeta el orden original.
+- No inventes datos: si algo no aparece en el texto, dilo ("no se especifica").
+- En "mapa" incluye las figuras, tablas y ecuaciones/modelos más importantes (máximo 8).
+- Sé preciso con cifras, IC y valores p tal como aparecen.
+- Motivo de lectura del usuario: ${reason?`"${reason}". Enfoca el veredicto, el resumen de la ficha y la utilidad en ese motivo.`:"no indicado; haz una extracción general."}
+
+ARTÍCULO:
+"""
+${text}
+"""`;
+}
+function parseJSON(t){
+ let s=String(t||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+ const a=s.indexOf("{"),b=s.lastIndexOf("}");
+ if(a<0||b<0)throw new Error("La respuesta no contenía JSON.");
+ return JSON.parse(s.slice(a,b+1));
+}
+const JV=["Sí","No","Dudoso","No aplica"];
+function normItems(list,names){
+ const l=arr(list);
+ return names.map((nm,i)=>{const x=l[i]||{};const nz=s=>String(s||"").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");const jv=JV.find(v=>nz(v)===nz(x.juicio))||(x.juicio?"Dudoso":"No aplica");return {item:nm,juicio:jv,comentario:x.comentario||(l[i]?"":"No evaluado por la IA.")}});
+}
+function normLC(lc,tid){
+ lc=lc||{};const t=KBI[tid]||KBI[lc.tipo_id]||KBI.eca;
+ const ef=lc.efecto||{},h=lc.herramientas||{},p=lc.pico||{};
+ const jg=JUICIOS.find(x=>String(lc.juicio_global||"").toLowerCase().startsWith(x.slice(0,12)))||"no concluyentes";
+ return {tipo_id:t.id,diseno:lc.diseno||t.l,facetas:arr(lc.facetas),pico:{P:p.P||"",I:p.I||p.E||"",C:p.C||"",O:p.O||"",T:p.T||""},
+  pasos_comunes:normItems(lc.pasos_comunes,C15),especificos:normItems(lc.especificos,t.it),
+  efecto:{relativo:ef.relativo||"",absoluto:ef.absoluto||"",nnt:ef.nnt||"",precision:ef.precision||"",relevancia:ef.relevancia||""},
+  sesgos:arr(lc.sesgos),trampas:arr(lc.trampas),no_comunicado:arr(lc.no_comunicado),
+  herramientas:{notificacion:h.notificacion||t.r,evaluacion:h.evaluacion||t.e},juicio_global:jg,conclusion:lc.conclusion||""};
+}
+function normalize(j,tid){
+ const n1=j.nivel1||{},n2=j.nivel2||{},f=j.ficha||{},m=j.meta||{};
+ const lc=normLC(j.lectura_critica,tid);
+ return {lc,meta:{titulo:m.titulo||"",autores:arr(m.autores),revista:m.revista||"",anio:String(m.anio||"")},
+  nivel1:{titulo:{original:(n1.titulo||{}).original||m.titulo||"",alerta:(n1.titulo||{}).alerta||""},filtro:{puntuacion:Math.max(1,Math.min(5,Number((n1.filtro||{}).puntuacion)||3)),veredicto:(n1.filtro||{}).veredicto||"",motivo:(n1.filtro||{}).motivo||""},
+   abstract:arr(n1.abstract).filter(x=>x&&x.texto).map(x=>({tipo:ORDER.includes(x.tipo)?x.tipo:"resultados",texto:x.texto})),conclusiones:arr(n1.conclusiones),limitaciones:arr(n1.limitaciones),mapa:arr(n1.mapa)},
+  nivel2:{historia:Object.assign({contexto:"",problema:"",pregunta:"",metodologia:""},n2.historia||{}),esqueleto:arr(n2.esqueleto)},
+  nivel3:{nino:(j.nivel3||{}).nino||""},
+  ficha:{titulo:f.titulo||m.titulo||"",diseno:f.diseno||lc.diseno,juicio:f.juicio||(lc.juicio_global[0].toUpperCase()+lc.juicio_global.slice(1)),autores:arr(f.autores).length?arr(f.autores):arr(m.autores),resumen:f.resumen||"",utilidad:f.utilidad||"",variables:arr(f.variables),conclusiones:Array.isArray(f.conclusiones)?f.conclusiones.join(" "):(f.conclusiones||""),dudas:arr(f.dudas)}};
+}
+
+/* ---------- Motor IA ---------- */
+class NetErr extends Error{}
+async function callLLM(messages,settings){
+ if(settings.engine==="claude"){
+  const sample=await cap("sample");
+  if(!sample)throw new Error("El motor de Claude integrado no está disponible en esta vista. Abre la página desde Claude o configura tu propia API key en Ajustes.");
+  try{const r=await sample(messages,{modelTier:"complex",cache:false});return r.text}
+  catch(e){if(e&&e.code==="rate_limited")throw new Error("Demasiadas peticiones seguidas. Espera un minuto y vuelve a intentarlo.");if(e&&e.code==="not_granted")throw new Error("No se concedió permiso para usar Claude desde esta página.");throw new Error((e&&e.message)||"Error al consultar a Claude.")}
+ }
+ const {provider,apiKey,model}=settings;
+ if(!apiKey)throw new Error("Introduce tu API key en Ajustes.");
+ let res;
+ try{
+  if(provider==="anthropic"){
+   res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:model||"claude-sonnet-5-5",max_tokens:8000,messages})});
+   const d=await res.json();if(!res.ok)throw new Error(d.error?.message||res.status);return d.content.map(c=>c.text||"").join("");
+  }
+  if(provider==="openai"){
+   res=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+apiKey},body:JSON.stringify({model:model||"gpt-4.1",messages})});
+   const d=await res.json();if(!res.ok)throw new Error(d.error?.message||res.status);return d.choices[0].message.content;
+  }
+  res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model||"gemini-2.5-pro")}:generateContent?key=${encodeURIComponent(apiKey)}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:messages.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}))})});
+  const d=await res.json();if(!res.ok)throw new Error(d.error?.message||res.status);return d.candidates[0].content.parts.map(p=>p.text).join("");
+ }catch(e){
+  if(e instanceof TypeError)throw new NetErr("La llamada directa al proveedor ha sido bloqueada (CORS o política de red de la vista previa). Funcionará al desplegar la app con un pequeño backend/proxy que reenvíe la petición. Mientras tanto, usa el motor «Claude integrado».");
+  throw new Error("Error del proveedor: "+e.message);
+ }
+}
+
+/* ---------- PDF ---------- */
+const PDFV="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("No se pudo descargar el lector de PDF ("+src.split("/").pop()+"). ¿Hay conexión a internet?"));document.head.appendChild(s)})}
+const withTimeout=(p,ms,msg)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error(msg)),ms))]);
+async function openPdf(file){
+ if(!window.pdfjsLib)await loadScript(PDFV+"pdf.min.js");
+ if(!window.pdfjsWorker)await loadScript(PDFV+"pdf.worker.min.js"); /* lector en el hilo principal: evita Web Workers bloqueados */
+ window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFV+"pdf.worker.min.js";
+ try{return await withTimeout(window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise,60000,"El PDF tarda demasiado en abrirse.")}
+ catch(e){if(e&&e.name==="PasswordException")throw new Error("El PDF está protegido con contraseña.");if(e&&e.name==="InvalidPDFException")throw new Error("El archivo no es un PDF válido o está dañado.");throw e}
+}
+async function pdfToText(pdf,prog){
+ const out=[];
+ for(let i=1;i<=pdf.numPages;i++){prog&&prog(`Extrayendo texto · página ${i} de ${pdf.numPages}`);const p=await pdf.getPage(i);const c=await p.getTextContent();out.push(c.items.map(it=>(it.str||"")+(it.hasEOL?"\n":" ")).join(""))}
+ return out.join("\n\n").replace(/[ \t]+/g," ").trim();
+}
+async function pdfOCR(pdf,prog){
+ const sample=await cap("sample");if(!sample)return null;
+ let lim=null;try{lim=await sample.limits()}catch(e){}
+ if(!lim||!lim.images)return null;
+ const n=Math.min(pdf.numPages,8),imgs=[];
+ for(let i=1;i<=n;i++){prog&&prog(`PDF escaneado: preparando página ${i} de ${n} para leerla con IA`);const p=await pdf.getPage(i);const vp=p.getViewport({scale:1.6});const cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;await p.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;imgs.push(await new Promise(r=>cv.toBlob(r,"image/jpeg",0.82)))}
+ prog&&prog("Leyendo las páginas escaneadas con Claude…");
+ const r=await sample("Transcribe literalmente el texto de estas páginas de un artículo científico, en su idioma original y en orden de lectura (título, autores, abstract, secciones, pies de tablas y figuras). Devuelve SOLO el texto, sin comentarios.",{images:imgs,modelTier:"default",cache:false});
+ return (r&&r.text||"").trim()+(pdf.numPages>n?`\n\n[Solo se transcribieron las primeras ${n} de ${pdf.numPages} páginas.]`:"");
+}
+
+/* ---------- Exportación ---------- */
+function fichaMD(f){
+ const c=v=>String(v||"").replace(/\|/g,"\\|").replace(/\s*\n\s*/g," ");
+ return `# ${c(f.titulo)}\n\n| Campo | Contenido |\n|---|---|\n| Título | ${c(f.titulo)} |\n| Diseño | ${c(f.diseno)} |\n| Juicio crítico global | ${c(f.juicio)} |\n| Autores | ${f.autores.map(a=>"#"+c(a).replace(/\s+/g,"_")).join(" ")} |\n| Breve resumen | ${c(f.resumen)} |\n| Utilidad para mi investigación / tesis | ${c(f.utilidad)} |\n| Variables utilizadas | ${c(f.variables.join("; "))} |\n| Conclusiones | ${c(f.conclusiones)} |\n| Cosas que no entiendo / Dudas | ${c(f.dudas.join("; "))} |\n`;
+}
+function fichaCSV(f){
+ const q=v=>`"${String(v).replace(/"/g,'""')}"`;
+ return ["Título","Diseño","Juicio crítico global","Autores","Breve resumen","Utilidad para mi investigación / tesis","Variables utilizadas","Conclusiones","Cosas que no entiendo / Dudas para revisar"].map(q).join(",")+"\n"+
+ [f.titulo,f.diseno||"",f.juicio||"",f.autores.join(", "),f.resumen,f.utilidad,f.variables.join("; "),f.conclusiones,f.dudas.join("; ")].map(q).join(",")+"\n";
+}
+function sectionText(k,a){
+ const n1=a.nivel1,n2=a.nivel2;
+ if(k==="titulo")return `Título: ${n1.titulo.original}${n1.titulo.alerta?"\nAlerta: "+n1.titulo.alerta:""}`;
+ if(k==="abstract")return ORDER.map(t=>`${LABEL[t]}:\n`+n1.abstract.filter(x=>x.tipo===t).map(x=>"- "+x.texto).join("\n")).join("\n\n");
+ if(k==="conclusiones")return "Conclusiones:\n"+n1.conclusiones.map(x=>"- "+x).join("\n")+"\n\nLo que NO investigaron / Limitaciones:\n"+n1.limitaciones.map(x=>"- "+x).join("\n");
+ if(k==="mapa")return n1.mapa.map(m=>`${m.id}: ${m.descripcion} → ${m.central}`).join("\n");
+ if(k==="historia")return `Contexto: ${n2.historia.contexto}\nProblema: ${n2.historia.problema}\nPregunta: ${n2.historia.pregunta}\nMetodología: ${n2.historia.metodologia}`;
+ if(k==="esqueleto")return n2.esqueleto.map(s=>`${s.seccion}: ${s.contenido}`).join("\n");
+ if(k==="nino")return a.nivel3.nino;
+ if(k==="lectura"){const l=a.lc,t=KBI[l.tipo_id];const rows=(xs)=>xs.map((x,i)=>`${i+1}. ${x.item} [${x.juicio}] ${x.comentario}`).join("\n");
+  return `LECTURA CRÍTICA · ${t.l}\nDiseño: ${l.diseno}${l.facetas.length?" ("+l.facetas.join(", ")+")":""}\nHerramientas: notificación ${l.herramientas.notificacion}; evaluación ${l.herramientas.evaluacion}\n\nPICO: P ${l.pico.P} | I/E ${l.pico.I} | C ${l.pico.C} | O ${l.pico.O} | T ${l.pico.T}\n\n15 pasos comunes:\n${rows(l.pasos_comunes)}\n\nCriterios específicos:\n${rows(l.especificos)}\n\nMagnitud del efecto:\n- Relativo: ${l.efecto.relativo}\n- Absoluto: ${l.efecto.absoluto}\n- NNT/NNH: ${l.efecto.nnt}\n- Precisión: ${l.efecto.precision}\n- Relevancia: ${l.efecto.relevancia}\n\nSesgos:\n${l.sesgos.map(x=>"- "+x).join("\n")}\n\nTrampas de interpretación:\n${l.trampas.map(x=>"- "+x).join("\n")}\n\nNo comunicado:\n${l.no_comunicado.map(x=>"- "+x).join("\n")}\n\nJuicio global: ${l.juicio_global}\nConclusión clínica y aplicabilidad: ${l.conclusion}`}
+ return "";
+}
+
+/* ---------- Componentes ---------- */
+function CopyBtn({get,label="Copiar"}){
+ const [ok,setOk]=useState(false);
+ return <button className="btn sm" onClick={async()=>{if(await copyText(get())){setOk(true);setTimeout(()=>setOk(false),1500)}}}><Icon n={ok?"check":"copy"} s={16}/>{ok?"Copiado":label}</button>;
+}
+function AskBox({section,ctx,settings}){
+ const [open,setOpen]=useState(false),[msgs,setMsgs]=useState([]),[q,setQ]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+ async function send(e){
+  e.preventDefault();const question=q.trim();if(!question||busy)return;
+  const next=[...msgs,{role:"user",content:question}];setMsgs(next);setQ("");setBusy(true);setErr("");
+  const sys=`Eres un tutor experto en lectura de artículos científicos. Responde en español, claro y preciso, en un máximo de 200 palabras. Ayuda a entender ecuaciones, conceptos o derivaciones. Si el artículo no contiene la información, dilo.\n\nSección: ${section}\nAnálisis de la sección (JSON): ${JSON.stringify(ctx.section)}\n\nTexto del artículo (extracto):\n"""${ctx.text.slice(0,40000)}"""`;
+  const conv=next.map((m,i)=>i===0?{role:"user",content:sys+"\n\nPregunta: "+m.content}:m);
+  try{const t=await callLLM(conv,settings);setMsgs([...next,{role:"assistant",content:t}])}catch(x){setErr(x.message)}
+  setBusy(false);
+ }
+ return <div>
+  {!open&&<button className="btn sm ghost" onClick={()=>setOpen(true)} style={{color:"var(--acc)",paddingLeft:0}}><Icon n="msg" s={16}/>Tengo una duda sobre esto</button>}
+  {open&&<div className="chat">
+   <div className="flex items-center justify-between gap-2"><h3>Asistente de dudas · {section}</h3><button className="btn sm ghost" aria-label="Cerrar" onClick={()=>setOpen(false)}><Icon n="x" s={16}/></button></div>
+   {msgs.length===0&&<p className="mute" style={{fontSize:14,marginTop:6}}>Ejemplos: «¿Qué es la ANCOVA y por qué ajustan por el valor basal?», «Deriva paso a paso la ecuación del modelo».</p>}
+   {msgs.map((m,i)=><div key={i} className={"msg "+(m.role==="user"?"u":"a")}>{m.content}</div>)}
+   {busy&&<div className="bar" style={{margin:"10px 0"}}><i/></div>}
+   {err&&<div className="alert" style={{marginTop:8}}>{err}</div>}
+   <form onSubmit={send} className="flex gap-2" style={{marginTop:8}}>
+    <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Escribe tu duda…" aria-label="Tu duda"/>
+    <button className="btn pri" disabled={busy||!q.trim()} aria-label="Enviar"><Icon n="send" s={16}/></button>
+   </form>
+  </div>}
+ </div>;
+}
+function Card({title,copy,children,ask}){
+ return <section className="card">
+  <div className="flex items-start justify-between gap-3 flex-wrap" style={{marginBottom:14}}><h2>{title}</h2>{copy&&<CopyBtn get={copy}/>}</div>
+  {children}
+  {ask&&<div style={{marginTop:12}}>{ask}</div>}
+ </section>;
+}
+
+function Level1({a,ask}){
+ const n=a.nivel1;
+ return <div className="grid gap-5">
+  <Card title="Análisis del título" copy={()=>sectionText("titulo",a)} ask={ask("Título","titulo",n.titulo)}>
+   <p className="read" style={{fontSize:19,fontWeight:600}}>{n.titulo.original}</p>
+   {n.titulo.alerta?<div className="alert flex gap-2" style={{marginTop:12}}><span style={{flex:"none",marginTop:2}}><Icon n="alert" s={18}/></span><span>{n.titulo.alerta}</span></div>
+   :<p className="mute" style={{marginTop:10,fontSize:14}}>El título refleja fielmente lo que hace el estudio.</p>}
+  </Card>
+  <Card title="Abstract codificado por colores" copy={()=>sectionText("abstract",a)} ask={ask("Abstract","abstract",n.abstract)}>
+   <div className="flex flex-wrap gap-x-5 gap-y-2" style={{marginBottom:14,fontSize:14}}>
+    {ORDER.map(t=><span key={t} className="flex items-center gap-2"><span className={"dot hl-"+t}/>{LABEL[t]}</span>)}
+   </div>
+   <p className="read">{n.abstract.map((s,i)=><React.Fragment key={i}><mark className={"hl hl-"+s.tipo} style={{color:"inherit"}} title={LABEL[s.tipo]}>{s.texto}</mark>{" "}</React.Fragment>)}</p>
+   <div className="grid gap-3" style={{marginTop:18,gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,230px),1fr))"}}>
+    {ORDER.map(t=>{const items=n.abstract.filter(x=>x.tipo===t);return <div key={t} style={{borderRadius:12,padding:12,border:"1px solid var(--line)"}}>
+     <div className="flex items-center gap-2" style={{fontWeight:600,fontSize:14,marginBottom:6}}><span className={"dot hl-"+t}/>{LABEL[t]}</div>
+     {items.length?<ul className="clean" style={{fontSize:15}}>{items.map((x,i)=><li key={i}>{x.texto}</li>)}</ul>:<p className="mute" style={{fontSize:14}}>No aparece en el abstract.</p>}
+    </div>})}
+   </div>
+  </Card>
+  <Card title="Conclusiones rápidas y limitaciones" copy={()=>sectionText("conclusiones",a)} ask={ask("Conclusiones y limitaciones","conclusiones",{conclusiones:n.conclusiones,limitaciones:n.limitaciones})}>
+   <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,280px),1fr))"}}>
+    <div><h3 style={{marginBottom:8}}>Idea principal</h3><ul className="clean">{n.conclusiones.map((c,i)=><li key={i}>{c}</li>)}</ul></div>
+    <div className="limits"><h3 style={{marginBottom:4}}>Lo que NO investigaron / Limitaciones</h3><p className="mute" style={{fontSize:13,marginBottom:6}}>Huecos que pueden convertirse en tu próxima pregunta de investigación.</p><ul className="clean">{n.limitaciones.map((c,i)=><li key={i}>{c}</li>)}</ul></div>
+   </div>
+  </Card>
+  <Card title="Mapa visual y técnico" copy={()=>sectionText("mapa",a)} ask={ask("Figuras, tablas y ecuaciones","mapa",n.mapa)}>
+   {n.mapa.length?<div className="grid gap-3">{n.mapa.map((m,i)=><div key={i} className="sec" style={{gridTemplateColumns:"minmax(0,110px) minmax(0,1fr)"}}>
+    <div><span className="tag" style={{cursor:"default"}}>{m.tipo}</span><div style={{fontWeight:600,marginTop:6,fontSize:14}}>{m.id}</div></div>
+    <div><p>{m.descripcion}</p>{m.central&&(/ecuaci|modelo/i.test(m.tipo)?<div className="eq" style={{marginTop:8}}>{m.central}</div>:<p style={{marginTop:6,fontWeight:600}}>→ {m.central}</p>)}</div>
+   </div>)}</div>:<p className="mute">No se identificaron figuras ni tablas en el texto.</p>}
+  </Card>
+ </div>;
+}
+function Level2({a,ask}){
+ const h=a.nivel2.historia;
+ const blocks=[["Contexto",h.contexto],["El problema",h.problema],["La pregunta",h.pregunta],["Cómo lo estudian",h.metodologia]];
+ return <div className="grid gap-5">
+  <Card title="La historia del artículo" copy={()=>sectionText("historia",a)} ask={ask("Introducción","historia",h)}>
+   <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,260px),1fr))"}}>
+    {blocks.map(([t,v],i)=><div key={t}><div className="flex items-center gap-2" style={{marginBottom:6}}><span className="num">{i+1}</span><h3>{t}</h3></div><p className="read" style={{fontSize:16}}>{v||"No se especifica."}</p></div>)}
+   </div>
+  </Card>
+  <Card title="Esqueleto del documento" copy={()=>sectionText("esqueleto",a)} ask={ask("Estructura","esqueleto",a.nivel2.esqueleto)}>
+   <p className="mute" style={{fontSize:14,marginBottom:6}}>Qué vas a encontrar en cada sección, para ir directo al grano.</p>
+   {a.nivel2.esqueleto.map((s,i)=><div key={i} className="sec"><span className="num">{i+1}</span><div><h3>{s.seccion}</h3><p style={{marginTop:2}}>{s.contenido}</p></div></div>)}
+  </Card>
+ </div>;
+}
+function TypeSelect({value,onChange,id,auto=true}){
+ return <select id={id} value={value} onChange={e=>onChange(e.target.value)}>
+  {auto&&<option value="auto">Detectar automáticamente</option>}
+  {GROUPS.map(g=><optgroup key={g} label={g}>{KB.filter(t=>t.g===g).map(t=><option key={t.id} value={t.id}>{t.l}</option>)}</optgroup>)}
+ </select>;
+}
+const JCLS={"Sí":"jv si","No":"jv no","Dudoso":"jv dud","No aplica":"jv na"};
+function Checklist({items}){
+ const c=JV.map(v=>[v,items.filter(x=>x.juicio===v).length]);
+ return <>
+  <div className="flex flex-wrap gap-2" style={{marginBottom:8,fontSize:13}}>{c.map(([v,n])=><span key={v} className={JCLS[v]}>{v} · {n}</span>)}</div>
+  {items.map((x,i)=><div key={i} className="ck"><span className="num">{i+1}</span><div><div className="flex flex-wrap items-center gap-2"><strong style={{fontWeight:600}}>{x.item}</strong><span className={JCLS[x.juicio]}>{x.juicio}</span></div>{x.comentario&&<p className="mute" style={{fontSize:15,marginTop:2}}>{x.comentario}</p>}</div></div>)}
+ </>;
+}
+function Critical({a,ask,canRe,onRe,busy}){
+ const l=a.lc,t=KBI[l.tipo_id];const [re,setRe]=useState(l.tipo_id);
+ const jIdx=JUICIOS.indexOf(l.juicio_global);
+ const ef=[["Efecto relativo",l.efecto.relativo],["Efecto absoluto",l.efecto.absoluto],["NNT / NNH",l.efecto.nnt],["Precisión",l.efecto.precision],["Relevancia clínica",l.efecto.relevancia]];
+ return <div className="grid gap-5">
+  <section className="card">
+   <div className="flex items-start justify-between gap-3 flex-wrap"><div><p className="mute" style={{fontSize:13,fontWeight:600}}>{t.g}</p><h2 style={{marginTop:2}}>{t.l}</h2></div><CopyBtn get={()=>sectionText("lectura",a)} label="Copiar lectura crítica"/></div>
+   <p className="read" style={{marginTop:10,fontSize:16}}>{l.diseno}</p>
+   {l.facetas.length>0&&<div className="flex flex-wrap gap-2" style={{marginTop:8}}>{l.facetas.map((x,i)=><span key={i} className="tag" style={{cursor:"default"}}>{x}</span>)}</div>}
+   <div className="grid gap-3" style={{marginTop:14,gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,220px),1fr))"}}>
+    <div className="tool"><span className="mute">Notificación</span><strong>{l.herramientas.notificacion}</strong></div>
+    <div className="tool"><span className="mute">Evaluación crítica</span><strong>{l.herramientas.evaluacion}</strong></div>
+   </div>
+   <div className={"verdict v"+Math.max(0,jIdx)} style={{marginTop:14}}><span style={{fontSize:13,fontWeight:600}}>Juicio global</span><strong style={{fontSize:19}}>{l.juicio_global[0].toUpperCase()+l.juicio_global.slice(1)}</strong><span style={{fontSize:13}}>No es una puntuación: un defecto crítico puede invalidar el estudio.</span></div>
+   {canRe&&<div className="flex flex-wrap items-end gap-2" style={{marginTop:14}}>
+    <div style={{flex:"1 1 260px"}}><label className="lb" htmlFor="retype">¿No es este el diseño? Reanalizar como…</label><TypeSelect id="retype" value={re} onChange={setRe} auto={false}/></div>
+    <button className="btn" disabled={busy||re===l.tipo_id} onClick={()=>onRe(re)}><Icon n="spark" s={16}/>Reanalizar</button>
+   </div>}
+  </section>
+  <Card title="Pregunta PICO" ask={ask("PICO","pico",l.pico)}>
+   <div className="kv">{[["P · Población",l.pico.P],["I/E · Intervención o exposición",l.pico.I],["C · Comparador",l.pico.C],["O · Desenlace",l.pico.O],["T · Horizonte",l.pico.T]].map(([k,v])=><React.Fragment key={k}><div className="k">{k}</div><div>{v||"No se especifica."}</div></React.Fragment>)}</div>
+  </Card>
+  <Card title="15 pasos comunes" ask={ask("15 pasos comunes","pasos",l.pasos_comunes)}><Checklist items={l.pasos_comunes}/></Card>
+  <Card title={"Criterios específicos · "+t.l} ask={ask("Criterios específicos del diseño","especificos",{tipo:t.l,notas:t.n,items:l.especificos})}>
+   {t.n&&<div className="eq" style={{marginBottom:12,fontFamily:"inherit",fontSize:14}}>{t.n}</div>}
+   <Checklist items={l.especificos}/>
+  </Card>
+  <Card title="Magnitud y precisión del efecto" ask={ask("Magnitud del efecto","efecto",l.efecto)}>
+   <div className="kv">{ef.map(([k,v])=><React.Fragment key={k}><div className="k">{k}</div><div>{v||"No se comunica."}</div></React.Fragment>)}</div>
+  </Card>
+  <div className="grid gap-5" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))"}}>
+   <Card title="Sesgos y amenazas"><ul className="clean">{l.sesgos.map((x,i)=><li key={i}>{x}</li>)}</ul></Card>
+   <Card title="Trampas de interpretación"><ul className="clean">{l.trampas.map((x,i)=><li key={i}>{x}</li>)}</ul></Card>
+  </div>
+  <Card title="Lo que el artículo no comunica"><ul className="clean">{l.no_comunicado.length?l.no_comunicado.map((x,i)=><li key={i}>{x}</li>):<li>Nada relevante detectado.</li>}</ul></Card>
+  <Card title="Conclusión clínica y aplicabilidad" ask={ask("Conclusión crítica","conclusion",{conclusion:l.conclusion,juicio:l.juicio_global})}><p className="read">{l.conclusion}</p></Card>
+ </div>;
+}
+function Level3({a,ask}){
+ const t=a.nivel3.nino;const words=t.split(/\s+/).filter(Boolean).length;const min=(words/190).toFixed(1).replace(".",",");
+ return <div className="grid gap-5">
+  <Card title="Explícamelo como a un niño pequeño" copy={()=>sectionText("nino",a)} ask={ask("Explicación sencilla","nino",t)}>
+   <p className="mute" style={{fontSize:14,marginBottom:10}}>{words} palabras · lectura de unos {min} min</p>
+   <p className="read" style={{fontSize:18,maxWidth:"68ch"}}>{t}</p>
+  </Card>
+  <Card title="Asistente de dudas del artículo completo">
+   <p className="mute" style={{fontSize:15}}>Pregunta por cualquier ecuación, concepto o derivación difícil. Cada tarjeta de los niveles 1 y 2 tiene también su propio asistente.</p>
+   <div style={{marginTop:8}}>{ask("Artículo completo","todo",{meta:a.meta,mapa:a.nivel1.mapa,historia:a.nivel2.historia})}</div>
+  </Card>
+ </div>;
+}
+function ListEdit({value,onChange,ph}){
+ return <textarea rows={Math.max(2,value.length+1)} value={value.join("\n")} onChange={e=>onChange(e.target.value.split("\n"))} onBlur={e=>onChange(e.target.value.split("\n").map(s=>s.trim()).filter(Boolean))} placeholder={ph}/>;
+}
+function Ficha({f,setF,downloads,onTag}){
+ const [authorDraft,setAD]=useState("");
+ const upd=(k,v)=>setF({...f,[k]:v});
+ async function dl(name,data){try{if(downloads){await downloads.save({filename:name,data});return}const u=URL.createObjectURL(new Blob([data],{type:name.endsWith(".csv")?"text/csv;charset=utf-8":"text/markdown;charset=utf-8"}));const el=document.createElement("a");el.href=u;el.download=name;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){}}
+ const base=(f.titulo||"ficha").toLowerCase().normalize("NFD").replace(/[^\w]+/g,"-").slice(0,50);
+ return <section className="card">
+  <div className="flex items-start justify-between gap-3 flex-wrap" style={{marginBottom:6}}><h2>Ficha de almacenamiento</h2>
+   <div className="flex flex-wrap gap-2"><CopyBtn get={()=>fichaMD(f)} label="Copiar para Notion / Markdown"/><CopyBtn get={()=>fichaCSV(f)} label="Copiar CSV"/>
+   {(downloads||!HAS_CLAUDE)&&<><button className="btn sm" onClick={()=>dl(base+".md",fichaMD(f))}><Icon n="download" s={16}/>.md</button><button className="btn sm" onClick={()=>dl(base+".csv",fichaCSV(f))}><Icon n="download" s={16}/>.csv</button></>}</div>
+  </div>
+  <p className="mute" style={{fontSize:14,marginBottom:12}}>Todos los campos son editables. Al pegar el Markdown en Notion se convierte en tabla; los autores van como etiquetas.</p>
+  <div className="kv">
+   <div className="k">Título</div><div><input value={f.titulo} onChange={e=>upd("titulo",e.target.value)} aria-label="Título"/></div>
+   <div className="k">Diseño</div><div><input value={f.diseno||""} onChange={e=>upd("diseno",e.target.value)} aria-label="Diseño"/></div>
+   <div className="k">Juicio crítico global</div><div><select value={f.juicio||""} onChange={e=>upd("juicio",e.target.value)} aria-label="Juicio crítico global"><option value="">—</option>{JUICIOS.map(j=>{const v=j[0].toUpperCase()+j.slice(1);return <option key={j} value={v}>{v}</option>})}</select></div>
+   <div className="k">Autores</div><div>
+    <div className="flex flex-wrap gap-2" style={{marginBottom:8}}>{f.autores.map((x,i)=><span key={i} className="tag"><span onClick={()=>onTag(x)} title="Filtrar biblioteca por autor">#{x}</span><button aria-label={"Quitar "+x} onClick={()=>upd("autores",f.autores.filter((_,j)=>j!==i))} style={{background:"none",border:0,color:"inherit",cursor:"pointer",padding:0,display:"flex"}}><Icon n="x" s={13}/></button></span>)}</div>
+    <form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(authorDraft.trim()){upd("autores",[...f.autores,authorDraft.trim()]);setAD("")}}}><input value={authorDraft} onChange={e=>setAD(e.target.value)} placeholder="Añadir autor" aria-label="Añadir autor"/><button className="btn sm">Añadir</button></form>
+   </div>
+   <div className="k">Breve resumen</div><div><textarea rows={4} value={f.resumen} onChange={e=>upd("resumen",e.target.value)}/></div>
+   <div className="k">Utilidad para mi investigación / tesis</div><div><textarea rows={3} value={f.utilidad} onChange={e=>upd("utilidad",e.target.value)}/></div>
+   <div className="k">Variables utilizadas</div><div><ListEdit value={f.variables} onChange={v=>upd("variables",v)} ph="Una variable por línea"/></div>
+   <div className="k">Conclusiones</div><div><textarea rows={3} value={f.conclusiones} onChange={e=>upd("conclusiones",e.target.value)}/></div>
+   <div className="k">Cosas que no entiendo / Dudas para revisar</div><div><ListEdit value={f.dudas} onChange={v=>upd("dudas",v)} ph="Una duda por línea"/></div>
+  </div>
+ </section>;
+}
+
+function Settings({s,setS,close}){
+ const [d,setD]=useState(s);
+ const models={anthropic:"claude-sonnet-5-5",openai:"gpt-4.1",gemini:"gemini-2.5-pro"};
+ return <div className="modal" onClick={close}><div className="card" onClick={e=>e.stopPropagation()} role="dialog" aria-label="Ajustes">
+  <div className="flex items-center justify-between" style={{marginBottom:12}}><h2>Ajustes · motor de IA</h2><button className="btn sm ghost" onClick={close} aria-label="Cerrar"><Icon n="x"/></button></div>
+  <label className="lb" htmlFor="eng">Motor</label>
+  <select id="eng" value={d.engine} onChange={e=>setD({...d,engine:e.target.value})}>{HAS_CLAUDE&&<option value="claude">Claude integrado (sin API key)</option>}<option value="key">Mi propia API key</option></select>
+  {d.engine==="claude"?<p className="mute" style={{fontSize:14,marginTop:10}}>Usa Claude a través de tu sesión. La primera vez se te pedirá permiso.</p>:<>
+   <div className="grid gap-3" style={{marginTop:14}}>
+    <div><label className="lb" htmlFor="prov">Proveedor</label><select id="prov" value={d.provider} onChange={e=>setD({...d,provider:e.target.value,model:models[e.target.value]})}><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option></select></div>
+    <div><label className="lb" htmlFor="mod">Modelo</label><input id="mod" value={d.model} onChange={e=>setD({...d,model:e.target.value})} placeholder={models[d.provider]}/></div>
+    <div><label className="lb" htmlFor="key">API key</label><input id="key" type="password" autoComplete="off" value={d.apiKey} onChange={e=>setD({...d,apiKey:e.target.value})} placeholder="Se guarda solo en este navegador"/></div>
+   </div>
+   <div className="alert" style={{marginTop:12,fontSize:14}}>La clave se guarda únicamente en el <code>localStorage</code> de tu navegador. {HAS_CLAUDE?"Dentro de Claude el navegador bloquea las llamadas directas a APIs externas: esta opción funciona al abrir el archivo fuera de Claude o con un pequeño backend/proxy.":"Anthropic y Gemini admiten llamadas directas desde el navegador; OpenAI suele bloquearlas (CORS) y necesitará un pequeño backend/proxy. Para publicar la app, usa siempre un proxy y no incluyas la clave en el código."}</div>
+  </>}
+  <div className="flex justify-end gap-2" style={{marginTop:16}}>
+   {d.apiKey&&<button className="btn" onClick={()=>setD({...d,apiKey:""})}><Icon n="trash" s={16}/>Borrar clave</button>}
+   <button className="btn pri" onClick={()=>{setS(d);close()}}>Guardar</button>
+  </div>
+ </div></div>;
+}
+
+function Library({lib,setLib,filter,setFilter,open,close}){
+ const authors=[...new Set(lib.flatMap(x=>x.ficha.autores))].sort();
+ const shown=filter?lib.filter(x=>x.ficha.autores.includes(filter)):lib;
+ return <div className="modal" onClick={close}><div className="card" onClick={e=>e.stopPropagation()} role="dialog" aria-label="Biblioteca" style={{width:"min(720px,100%)"}}>
+  <div className="flex items-center justify-between" style={{marginBottom:10}}><h2>Mi biblioteca ({lib.length})</h2><button className="btn sm ghost" onClick={close} aria-label="Cerrar"><Icon n="x"/></button></div>
+  {authors.length>0&&<div className="flex flex-wrap gap-2" style={{marginBottom:12}}>
+   <button className="tag" style={!filter?{background:"var(--acc)",color:"var(--paper)"}:{}} onClick={()=>setFilter("")}>Todos</button>
+   {authors.map(a=><button key={a} className="tag" style={filter===a?{background:"var(--acc)",color:"var(--paper)"}:{}} onClick={()=>setFilter(a)}>#{a}</button>)}
+  </div>}
+  {shown.length===0&&<p className="mute">Aún no hay artículos guardados. Pulsa «Guardar» en el filtro rápido.</p>}
+  {shown.map(x=><div key={x.id} className="sec" style={{gridTemplateColumns:"minmax(0,1fr) auto"}}>
+   <div><h3>{x.ficha.titulo}</h3><p className="mute" style={{fontSize:14}}>{x.ficha.autores.join(", ")} · {"★".repeat(x.score)}</p></div>
+   <div className="flex gap-1"><button className="btn sm" onClick={()=>{open(x);close()}}>Abrir</button><button className="btn sm ghost" aria-label="Eliminar" onClick={()=>setLib(lib.filter(y=>y.id!==x.id))}><Icon n="trash" s={16}/></button></div>
+  </div>)}
+ </div></div>;
+}
+
+/* ---------- App ---------- */
+function App(){
+ const [text,setText]=useState(""),[fileName,setFileName]=useState(""),[reason,setReason]=useState("");
+ const [a,setA]=useState(null),[ficha,setFicha]=useState(null),[status,setStatus]=useState("idle"),[err,setErr]=useState(""),[netErr,setNetErr]=useState(false);
+ const [tab,setTab]=useState("n1"),[showS,setShowS]=useState(false),[showL,setShowL]=useState(false),[libFilter,setLibFilter]=useState("");
+ const [settings,setSettingsRaw]=useState(()=>{const s=ls.get("disecta.settings",{engine:HAS_CLAUDE?"claude":"key",provider:"anthropic",model:"claude-sonnet-5-5",apiKey:""});if(!HAS_CLAUDE)s.engine="key";return s});
+ const [lib,setLibRaw]=useState(()=>ls.get("disecta.lib",[]));
+ const [theme,setTheme]=useState(()=>ls.get("disecta.theme",""));
+ const [downloads,setDownloads]=useState(null),[over,setOver]=useState(false),[decision,setDecision]=useState("");
+ const [pdfMsg,setPdfMsg]=useState(""),[artType,setArtType]=useState("auto"),[detected,setDetected]=useState(""),[stage,setStage]=useState(""),[isDemo,setIsDemo]=useState(false);
+ const fileRef=useRef(),resRef=useRef(),ctxText=useRef("");
+ const setSettings=s=>{setSettingsRaw(s);ls.set("disecta.settings",s)};
+ const setLib=l=>{setLibRaw(l);ls.set("disecta.lib",l)};
+ useEffect(()=>{cap("downloads").then(d=>d&&setDownloads(d))},[]);
+ useEffect(()=>{const r=document.documentElement;if(theme)r.dataset.theme=theme;else delete r.dataset.theme;ls.set("disecta.theme",theme)},[theme]);
+ const isDark=theme?theme==="dark":window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches;
+
+ async function onFile(f){
+  if(!f)return;setErr("");setFileName(f.name);
+  try{
+   if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){
+    setStatus("pdf");setPdfMsg("Abriendo el PDF…");
+    const pdf=await openPdf(f);let t=await pdfToText(pdf,setPdfMsg);
+    if(t.replace(/\s/g,"").length<200){const o=await pdfOCR(pdf,setPdfMsg).catch(()=>null);if(!o||o.length<200)throw new Error("El PDF parece escaneado (imagen, sin texto seleccionable) y no se ha podido leer. Pega el texto manualmente o usa un PDF con texto.");t=o}
+    setText(t)}
+   else setText(await f.text());
+   setStatus("idle");
+  }catch(e){setErr("No se pudo leer el archivo: "+((e&&e.message)||e));setStatus("idle")}
+  setPdfMsg("");if(fileRef.current)fileRef.current.value="";
+ }
+ function show(an,fi,txt){setA(an);setFicha(fi);ctxText.current=txt;setTab("n1");setDecision("");setStatus("done");setTimeout(()=>resRef.current&&resRef.current.scrollIntoView({behavior:"smooth",block:"start"}),60)}
+ function loadDemo(){setReason(DEMO_REASON);setArtType("eca_sup");setFileName("");setText("");setErr("");setNetErr(false);setIsDemo(true);const n=normalize(DEMO,"eca_sup");show(n,n.ficha,"(Artículo de ejemplo ficticio; no hay texto completo, usa el análisis como contexto.)\n"+JSON.stringify(DEMO))}
+ async function analyze(forceType){
+  if(typeof forceType!=="string")forceType=undefined;
+  const src=(forceType&&!isDemo?ctxText.current:text).trim();
+  if(src.length<300){setErr("Pega el texto del artículo (al menos unos párrafos) o sube un PDF.");return}
+  setErr("");setNetErr(false);setStatus("loading");
+  const clipped=src.length>120000?src.slice(0,120000)+"\n[...texto recortado...]":src;
+  try{
+   let tid=forceType||artType,facetas=[];
+   if(tid==="auto"){
+    setStage("Identificando el tipo de artículo…");
+    try{const c=parseJSON(await callLLM([{role:"user",content:buildClassify(clipped)}],settings));tid=KBI[c.tipo_id]?c.tipo_id:"eca";facetas=arr(c.facetas)}catch(e){if(e instanceof NetErr)throw e;tid="eca"}
+    setDetected(tid);
+   }
+   setStage(`Aplicando los criterios de «${KBI[tid].l}» y preparando los 3 niveles y la ficha… suele tardar entre 30 y 120 segundos.`);
+   const out=await callLLM([{role:"user",content:buildPrompt(clipped,reason.trim(),KBI[tid])}],settings);
+   let j;try{j=normalize(parseJSON(out),tid)}catch(e){throw new Error("La IA no devolvió un JSON válido. Vuelve a intentarlo.")}
+   if(facetas.length&&!j.lc.facetas.length)j.lc.facetas=facetas;
+   setIsDemo(false);show(j,j.ficha,clipped);if(forceType)setTab("lc");
+  }catch(e){setErr(e.message);setNetErr(e instanceof NetErr);setStatus(a?"done":"idle")}
+ }
+ function save(){
+  if(!a)return;const id=(a.meta.titulo||ficha.titulo).slice(0,80);
+  setLib([{id,ficha,score:a.nivel1.filtro.puntuacion,analysis:a,reason,at:Date.now()},...lib.filter(x=>x.id!==id)]);setDecision("saved");
+ }
+ const ask=(label,key,section)=><AskBox key={(a&&a.meta.titulo)+key} section={label} ctx={{section,text:ctxText.current}} settings={settings}/>;
+ const f=a&&a.nivel1.filtro;
+ const counts=a?ORDER.map(t=>[t,a.nivel1.abstract.filter(x=>x.tipo===t).length]):[];
+
+ return <>
+  <header className="top"><div className="wrap flex items-center justify-between gap-2" style={{height:60}}>
+   <div className="logo"><span className="m"><i style={{background:"var(--y)"}}/><i style={{background:"var(--b)"}}/><i style={{background:"var(--g)"}}/><i style={{background:"var(--p)"}}/></span>Disecta</div>
+   <div className="flex gap-1">
+    <button className="btn sm ghost" onClick={()=>setShowL(true)}><Icon n="book" s={17}/><span className="hidden sm:inline">Biblioteca</span>{lib.length>0&&<span className="tag" style={{padding:"1px 8px"}}>{lib.length}</span>}</button>
+    <button className="btn sm ghost" onClick={()=>setShowS(true)} aria-label="Ajustes"><Icon n="sliders" s={17}/><span className="hidden sm:inline">Ajustes</span></button>
+    <button className="btn sm ghost" onClick={()=>setTheme(isDark?"light":"dark")} aria-label="Cambiar modo claro/oscuro"><Icon n={isDark?"sun":"moon"} s={17}/></button>
+   </div>
+  </div></header>
+
+  <main className="wrap" style={{paddingTop:28,paddingBottom:60}}>
+   <section className="grid gap-5" style={{gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,420px),1fr))",alignItems:"start"}}>
+    <div>
+     <h1 style={{fontSize:"clamp(30px,4.4vw,46px)",fontWeight:700,letterSpacing:"-.02em"}}>Entiende un artículo sin leerlo entero</h1>
+     <p className="read mute" style={{marginTop:12,maxWidth:"56ch"}}>Tres niveles, de lo general a lo específico: un filtro rápido para decidir si merece la pena, la estructura y la historia, y una traducción sencilla. Al final, una ficha lista para Notion.</p>
+     <div className="flex flex-wrap gap-2" style={{marginTop:18}}>
+      <button className="btn" onClick={loadDemo}><Icon n="flask" s={17}/>Cargar artículo de ejemplo</button>
+     </div>
+     <p className="mute" style={{fontSize:13,marginTop:8}}>El ejemplo es un ensayo ficticio, creado solo para mostrar la herramienta.</p>
+    </div>
+    <div className="card grid gap-4">
+     <div className={"drop"+(over?" over":"")} onClick={()=>fileRef.current.click()} onDragOver={e=>{e.preventDefault();setOver(true)}} onDragLeave={()=>setOver(false)} onDrop={e=>{e.preventDefault();setOver(false);onFile(e.dataTransfer.files[0])}} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" ")fileRef.current.click()}}>
+      <div className="flex items-center justify-center gap-2" style={{fontWeight:600}}><Icon n={fileName?"file":"upload"}/>{status==="pdf"?(pdfMsg||"Extrayendo texto del PDF…"):fileName?fileName:"Sube un PDF o .txt"}</div>
+      <p className="mute" style={{fontSize:13,marginTop:4}}>{fileName&&text?`${text.length.toLocaleString("es")} caracteres extraídos`:"Arrastra aquí o pulsa para elegir"}</p>
+      <input ref={fileRef} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden onChange={e=>onFile(e.target.files[0])}/>
+     </div>
+     <div><label className="lb" htmlFor="txt">…o pega el texto completo</label><textarea id="txt" rows={6} value={text} onChange={e=>{setText(e.target.value);if(fileName)setFileName("")}} placeholder="Título, abstract, introducción, métodos, resultados…"/></div>
+     <div><label className="lb" htmlFor="why">¿Por qué estoy leyendo este artículo? <span className="mute" style={{fontWeight:400}}>(opcional)</span></label>
+      <input id="why" value={reason} onChange={e=>setReason(e.target.value)} placeholder="Por su metodología, un dato concreto, el objetivo, la historia que cuenta…"/>
+      <div className="flex flex-wrap gap-2" style={{marginTop:8}}>{["Por la metodología","Por un dato concreto","Por el objetivo de investigación","Por la historia que cuenta"].map(r=><button key={r} className="tag" onClick={()=>setReason(r)}>{r}</button>)}</div>
+     </div>
+     <div><label className="lb" htmlFor="atype">Tipo de artículo</label>
+      <TypeSelect id="atype" value={artType} onChange={setArtType}/>
+      {artType==="auto"?<p className="mute" style={{fontSize:13,marginTop:6}}>La IA identificará el diseño real y aplicará sus criterios específicos del manual de lectura crítica.</p>
+      :<details className="crit" style={{marginTop:6}}><summary>Ver los {KBI[artType].it.length} criterios específicos que se aplicarán (+ 15 pasos comunes)</summary><ol style={{margin:"6px 0 0",paddingLeft:"1.3em",fontSize:14}}>{KBI[artType].it.map((x,i)=><li key={i}>{x}</li>)}</ol>{KBI[artType].n&&<p className="mute" style={{fontSize:13,marginTop:6}}>{KBI[artType].n}</p>}<p style={{fontSize:13,marginTop:6}}><strong>Notificación:</strong> {KBI[artType].r} · <strong>Evaluación:</strong> {KBI[artType].e}</p></details>}
+     </div>
+     {err&&<div className="alert flex gap-2"><span style={{flex:"none",marginTop:2}}><Icon n="alert" s={18}/></span><span>{err}{netErr&&<> <button className="btn sm" style={{marginTop:8}} onClick={()=>setSettings({...settings,engine:"claude"})}>Usar Claude integrado</button></>}</span></div>}
+     {status==="loading"&&<div><div className="bar"><i/></div><p className="mute" style={{fontSize:14,marginTop:8}}>{stage||"Analizando…"}</p></div>}
+     <div className="flex items-center justify-between gap-2 flex-wrap">
+      <span className="mute" style={{fontSize:13}}>Motor: {settings.engine==="claude"?"Claude integrado":`${settings.provider} · ${settings.model||"modelo por defecto"}`}</span>
+      <button className="btn pri" onClick={()=>analyze()} disabled={status==="loading"||status==="pdf"}><Icon n="spark" s={17}/>Analizar artículo</button>
+     </div>
+    </div>
+   </section>
+
+   {a&&<section ref={resRef} className="layout" style={{marginTop:36,scrollMarginTop:72}}>
+    <aside className="side card grid gap-3">
+     <p className="mute" style={{fontSize:13,fontWeight:600}}>Filtro rápido</p>
+     <h3 className="read" style={{fontSize:16}}>{a.meta.titulo||a.nivel1.titulo.original}</h3>
+     <p className="mute" style={{fontSize:13}}>{[a.meta.autores.slice(0,3).join(", ")+(a.meta.autores.length>3?" et al.":""),a.meta.revista,a.meta.anio].filter(Boolean).join(" · ")}</p>
+     <div><div className="score" aria-label={`Puntuación ${f.puntuacion} de 5`}>{[1,2,3,4,5].map(i=><i key={i} className={i<=f.puntuacion?"on":""}/>)}</div><p style={{fontWeight:600,marginTop:8}}>{f.veredicto}</p><p className="mute" style={{fontSize:14,marginTop:4}}>{f.motivo}</p></div>
+     {a.lc&&<div className="grid gap-2"><p style={{fontSize:14}}><span className="mute">Diseño:</span> {KBI[a.lc.tipo_id].l}{detected===a.lc.tipo_id&&!isDemo?" (detectado)":""}</p><span className={"verdict v"+Math.max(0,JUICIOS.indexOf(a.lc.juicio_global))} style={{padding:"8px 12px",fontSize:14}}><strong>{a.lc.juicio_global[0].toUpperCase()+a.lc.juicio_global.slice(1)}</strong></span></div>}
+     {a.nivel1.titulo.alerta&&<p className="alert" style={{fontSize:13}}>Título posiblemente engañoso</p>}
+     <div style={{fontSize:13}} className="grid gap-1">{counts.map(([t,c])=><div key={t} className="flex items-center gap-2"><span className={"dot hl-"+t}/>{LABEL[t]}<span className="mute" style={{marginLeft:"auto"}}>{c}</span></div>)}<div className="flex items-center gap-2"><span className="dot" style={{background:"var(--bad)",border:"1px solid var(--badink)"}}/>Limitaciones<span className="mute" style={{marginLeft:"auto"}}>{a.nivel1.limitaciones.length}</span></div></div>
+     {reason&&<p style={{fontSize:13}}><span className="mute">Motivo:</span> {reason}</p>}
+     {decision===""&&<div className="flex gap-2"><button className="btn pri" style={{flex:1}} onClick={save}><Icon n="bookmark" s={16}/>Guardar</button><button className="btn" style={{flex:1}} onClick={()=>setDecision("discarded")}><Icon n="x" s={16}/>Descartar</button></div>}
+     {decision==="saved"&&<p className="tag" style={{justifyContent:"center",padding:10,cursor:"default"}}><Icon n="check" s={16}/>Guardado en tu biblioteca</p>}
+     {decision==="discarded"&&<div className="flex items-center justify-between gap-2"><span className="mute" style={{fontSize:14}}>Descartado</span><button className="btn sm ghost" onClick={()=>setDecision("")}>Deshacer</button></div>}
+    </aside>
+    <div className="grid gap-5">
+     <div className="tabs" role="tablist">
+      {[["n1","Nivel 1 · Filtro rápido"],["n2","Nivel 2 · Estructura"],...(a.lc?[["lc","Lectura crítica"]]:[]),["n3","Nivel 3 · Traducción simple"],["ficha","Ficha exportable"]].map(([k,l])=><button key={k} className="tab" role="tab" aria-selected={tab===k} onClick={()=>setTab(k)}>{l}</button>)}
+     </div>
+     {tab==="n1"&&<Level1 a={a} ask={ask}/>}
+     {tab==="n2"&&<Level2 a={a} ask={ask}/>}
+     {tab==="lc"&&a.lc&&<Critical a={a} ask={ask} canRe={!isDemo} busy={status==="loading"} onRe={id=>{setArtType(id);analyze(id)}}/>}
+     {status==="loading"&&a&&<div className="card"><div className="bar"><i/></div><p className="mute" style={{fontSize:14,marginTop:8}}>{stage}</p></div>}
+     {tab==="n3"&&<Level3 a={a} ask={ask}/>}
+     {tab==="ficha"&&<Ficha f={ficha} setF={setFicha} downloads={downloads} onTag={x=>{setLibFilter(x);setShowL(true)}}/>}
+    </div>
+   </section>}
+  </main>
+  {showS&&<Settings s={settings} setS={setSettings} close={()=>setShowS(false)}/>}
+  {showL&&<Library lib={lib} setLib={setLib} filter={libFilter} setFilter={setLibFilter} close={()=>setShowL(false)} open={x=>{setReason(x.reason||"");setIsDemo(true);show(x.analysis,x.ficha,JSON.stringify(x.analysis));setDecision("saved")}}/>}
+ </>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+}
+</script>
+</body>
+</html>
